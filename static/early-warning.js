@@ -1445,22 +1445,48 @@ if (!window.__LANDSLIDEGUARD_EARLY_WARNING_LOADED__) {
             }
 
 
-            const cleanRainfall =
-                rainfall.map(
-                    function (value) {
-
-                        return Number.isFinite(
-                            value
-                        )
-                            ? value
-                            : 0;
-
-                    }
+            if (
+                hourly.rain.some(
+                    value =>
+                        value === null ||
+                        value === undefined
+                )
+            ) {
+                throw new Error(
+                    "Open-Meteo returned incomplete hourly rainfall data. Please retry."
                 );
+            }
 
+            const cleanRainfall = rainfall.slice();
 
-            const current =
-                data.current || {};
+            if (
+                cleanRainfall.some(
+                    value =>
+                        !Number.isFinite(value) ||
+                        value < 0
+                )
+            ) {
+                throw new Error(
+                    "Open-Meteo returned invalid rainfall values. Please retry."
+                );
+            }
+
+            const current = data.current || {};
+            const currentRain = Number(current.rain ?? 0);
+            const currentPrecipitation = Number(
+                current.precipitation ?? 0
+            );
+
+            if (
+                !Number.isFinite(currentRain) ||
+                currentRain < 0 ||
+                !Number.isFinite(currentPrecipitation) ||
+                currentPrecipitation < 0
+            ) {
+                throw new Error(
+                    "Open-Meteo returned invalid current weather values. Please retry."
+                );
+            }
 
 
             // ------------------------------------------------
@@ -1552,17 +1578,9 @@ if (!window.__LANDSLIDEGUARD_EARLY_WARNING_LOADED__) {
                 rainfall_7day:
                     rainfall7day,
 
-                current_rain:
-                    Number(
-                        current.rain ||
-                        0
-                    ),
+                current_rain: currentRain,
 
-                current_precipitation:
-                    Number(
-                        current.precipitation ||
-                        0
-                    ),
+                current_precipitation: currentPrecipitation,
 
                 source:
                     "Open-Meteo",
@@ -1774,7 +1792,6 @@ if (!window.__LANDSLIDEGUARD_EARLY_WARNING_LOADED__) {
 
                     throw new Error(
 
-                        result.details ||
                         result.error ||
                         "Prediction failed with HTTP " +
                         response.status +
