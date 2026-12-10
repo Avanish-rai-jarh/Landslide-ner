@@ -99,6 +99,8 @@ let regionReady = false;
 let predictionInProgress = false;
 
 let liveRiskLayer = L.layerGroup().addTo(map);
+// Force these animated signal markers onto SVG even when the base map uses Canvas.
+const liveRiskSvgRenderer = L.svg({ padding: 0.5 });
 let liveRiskRefreshTimer = null;
 let liveRiskRequestInProgress = false;
 
@@ -1879,6 +1881,7 @@ async function refreshLiveRiskLocations() {
                     opacity: 1,
                     fillColor: signalColor,
                     fillOpacity: 1,
+                    renderer: liveRiskSvgRenderer,
                     className: signalClass
                 }
             );
