@@ -1,1 +1,36 @@
-(function(){const trigger=document.getElementById("menuBtn"),panel=document.getElementById("navLinks"),close=document.getElementById("navCloseBtn"),backdrop=document.getElementById("navBackdrop");if(!trigger||!panel)return;function setOpen(open){panel.classList.toggle("active",open);if(backdrop)backdrop.classList.toggle("active",open);trigger.textContent=open?"✕":"☰";trigger.setAttribute("aria-expanded",String(open));trigger.setAttribute("aria-label",open?"Close navigation menu":"Open navigation menu");document.body.classList.toggle("nav-menu-open",open)}trigger.addEventListener("click",()=>setOpen(!panel.classList.contains("active")));if(close)close.addEventListener("click",()=>setOpen(false));if(backdrop)backdrop.addEventListener("click",()=>setOpen(false));panel.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>setOpen(false)));document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panel.classList.contains("active")){setOpen(false);trigger.focus()}});window.addEventListener("resize",()=>{if(window.innerWidth>700)setOpen(false)})})();
+/* One shared, idempotent responsive navbar controller. */
+(function(){
+ if(window.__LG_NAV_CONTROLLER__)return;
+ window.__LG_NAV_CONTROLLER__=true;
+ function init(){
+  const trigger=document.getElementById("menuBtn");
+  const panel=document.getElementById("navLinks");
+  const close=document.getElementById("navCloseBtn");
+  if(!trigger||!panel)return;
+  let backdrop=document.getElementById("navBackdrop");
+  if(!backdrop){backdrop=document.createElement("button");backdrop.type="button";backdrop.id="navBackdrop";backdrop.className="nav-backdrop";backdrop.setAttribute("aria-label","Close navigation menu");backdrop.tabIndex=-1;document.body.appendChild(backdrop);}
+  function isOpen(){return panel.classList.contains("active");}
+  function setOpen(open){
+   panel.classList.toggle("active",open);
+   backdrop.classList.toggle("active",open);
+   trigger.setAttribute("aria-expanded",String(open));
+   trigger.setAttribute("aria-label",open?"Close navigation menu":"Open navigation menu");
+   trigger.textContent="☰";
+   document.body.classList.toggle("nav-menu-open",open);
+   if(open){if(close)close.focus({preventScroll:true});}
+   else{trigger.focus({preventScroll:true});}
+  }
+  trigger.addEventListener("click",function(){setOpen(!isOpen());});
+  if(close)close.addEventListener("click",function(){setOpen(false);});
+  backdrop.addEventListener("click",function(){setOpen(false);});
+  panel.querySelectorAll("a").forEach(function(link){link.addEventListener("click",function(){setOpen(false);});});
+  document.addEventListener("pointerdown",function(event){
+   if(!isOpen())return;
+   if(panel.contains(event.target)||trigger.contains(event.target))return;
+   setOpen(false);
+  },true);
+  document.addEventListener("keydown",function(event){if(event.key==="Escape"&&isOpen())setOpen(false);});
+  window.addEventListener("resize",function(){if(window.innerWidth>768&&isOpen())setOpen(false);});
+ }
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
+})();
