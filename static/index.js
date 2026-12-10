@@ -104,6 +104,28 @@ const liveRiskSvgRenderer = L.svg({ padding: 0.5 });
 let liveRiskRefreshTimer = null;
 let liveRiskRequestInProgress = false;
 
+// On phones, place the overview tiles and workflow after the entire
+// assessment column. Restore their original map-column position on desktop.
+function arrangeMobileDashboardSections() {
+    const grid = document.querySelector(".grid");
+    const mapColumn = document.getElementById("lg-map-column");
+    const aside = grid?.querySelector(":scope > aside");
+    const stats = mapColumn?.querySelector(":scope > .stats");
+    const workflow = mapColumn?.querySelector(":scope > .workflow");
+    if (!grid || !mapColumn || !aside || !stats || !workflow) return;
+
+    if (window.matchMedia("(max-width: 700px)").matches) {
+        grid.append(stats, workflow);
+    } else {
+        mapColumn.append(stats, workflow);
+    }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+    arrangeMobileDashboardSections();
+    window.addEventListener("resize", arrangeMobileDashboardSections, { passive: true });
+});
+
 
 
 // ============================================================
