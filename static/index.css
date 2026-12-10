@@ -4025,26 +4025,83 @@ textarea {
     }
 }
 
-
-/* Feedback and repository links shared by all page footers */
+/* Prominent feedback actions and always-visible shortcut */
 .feedback-footer-links {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 12px 22px;
-    margin-top: 14px;
+    gap: 12px;
+    margin: 20px auto 4px;
 }
 .feedback-footer-links a {
-    color: var(--cyan, #20dff2);
-    font-size: .9rem;
-    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    box-sizing: border-box;
+    padding: 12px 22px;
+    border: 1px solid rgba(32, 223, 242, .65);
+    border-radius: 10px;
+    background: rgba(32, 223, 242, .12);
+    color: #eafcff;
+    font-size: 1rem;
+    font-weight: 800;
     text-decoration: none;
+    transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.feedback-footer-links a:first-child {
+    background: #20dff2;
+    border-color: #20dff2;
+    color: #061521;
+    box-shadow: 0 5px 18px rgba(32, 223, 242, .2);
 }
 .feedback-footer-links a:hover {
-    text-decoration: underline;
-    text-underline-offset: 4px;
+    transform: translateY(-2px);
+    background: rgba(32, 223, 242, .24);
+    text-decoration: none;
 }
+.feedback-footer-links a:first-child:hover {
+    background: #7ceefa;
+}
+.feedback-floating-link {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 12000;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0 20px;
+    border: 2px solid #ffffff;
+    border-radius: 999px;
+    background: #20dff2;
+    color: #061521;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .4);
+    font-size: .95rem;
+    font-weight: 900;
+    text-decoration: none;
+}
+.feedback-floating-link:hover {
+    background: #7ceefa;
+    transform: translateY(-2px);
+}
+.feedback-floating-link:focus-visible,
 .feedback-footer-links a:focus-visible {
-    outline: 2px solid var(--cyan, #20dff2);
+    outline: 3px solid #ffffff;
     outline-offset: 4px;
+}
+@media (max-width: 600px) {
+    .feedback-floating-link {
+        right: 12px;
+        bottom: 12px;
+        min-height: 46px;
+        padding: 0 16px;
+        font-size: .88rem;
+    }
+    .feedback-footer-links { flex-direction: column; align-items: stretch; }
+    .feedback-footer-links a { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .feedback-floating-link, .feedback-footer-links a { transition: none; }
 }
