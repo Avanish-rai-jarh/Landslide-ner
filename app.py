@@ -206,6 +206,11 @@ WEATHER_CACHE = {}
 
 WEATHER_CACHE_TTL = 300
 
+
+# Dashboard overview refreshes independently of single-location predictions.
+LIVE_RISK_LOCATIONS_CACHE_TTL = 15 * 60
+LIVE_RISK_LOCATIONS_CACHE = {"time": 0, "data": None}
+
 WEATHER_RETRY_COUNT = 2
 
 WEATHER_RETRY_DELAY = 1.5
@@ -2755,6 +2760,139 @@ def predict():
             "error": "Prediction could not be completed. Please retry shortly.",
             "elapsed_seconds": elapsed
         }), 500
+
+
+# ============================================================
+# DYNAMIC DASHBOARD RISK LOCATIONS
+# ============================================================
+
+@app.route("/live-risk-locations", methods=["GET"])
+def live_risk_locations():
+    """
+    Score representative locations across all eight supported states
+    using the existing model and one current Open-Meteo batch request.
+    Only model scores classified as MODERATE or HIGH are returned.
+    Results are cached for 15 minutes to limit external API traffic.
+    """
+    now = time.time()
+    cached = LIVE_RISK_LOCATIONS_CACHE.get("data")
+    if cached and now - LIVE_RISK_LOCATIONS_CACHE.get("time", 0) < LIVE_RISK_LOCATIONS_CACHE_TTL:
+        response_data = dict(cached)
+        response_data["cached"] = True
+        return jsonify(response_data)
+
+    if model is None or environment_data is None or environment_data.empty:
+        return jsonify({"locations": [], "error": "Prediction service is not ready."}), 503
+
+    # Representative town-centre coordinates; model inputs still come from
+    # the nearest available environmental dataset row, not hand-entered values.
+    candidates = [
+        {"name": "Itanagar", "state": "Arunachal Pradesh", "latitude": 27.0844, "longitude": 93.6053},
+        {"name": "Dispur", "state": "Assam", "latitude": 26.1433, "longitude": 91.7898},
+        {"name": "Imphal", "state": "Manipur", "latitude": 24.8170, "longitude": 93.9368},
+        {"name": "Shillong", "state": "Meghalaya", "latitude": 25.5788, "longitude": 91.8933},
+        {"name": "Aizawl", "state": "Mizoram", "latitude": 23.7271, "longitude": 92.7176},
+        {"name": "Kohima", "state": "Nagaland", "latitude": 25.6751, "longitude": 94.1086},
+        {"name": "Gangtok", "state": "Sikkim", "latitude": 27.3314, "longitude": 88.6138},
+        {"name": "Agartala", "state": "Tripura", "latitude": 23.8315, "longitude": 91.2868}
+    ]
+
+    try:
+        params = {
+            "latitude": ",".join(str(point["latitude"]) for point in candidates),
+            "longitude": ",".join(str(point["longitude"]) for point in candidates),
+            "current": "rain,precipitation",
+            "hourly": "rain",
+            "past_hours": 168,
+            "forecast_hours": 1,
+            "timezone": "auto",
+            "cell_selection": "land"
+        }
+        response = HTTP.get(OPEN_METEO_URL, params=params, timeout=(4, 12))
+        response.raise_for_status()
+        weather_payload = response.json()
+
+        if isinstance(weather_payload, dict):
+            weather_payload = [weather_payload]
+        if not isinstance(weather_payload, list) or len(weather_payload) != len(candidates):
+            raise RuntimeError("Open-Meteo returned an incomplete location batch.")
+
+        scored_locations = []
+        for point, weather_payload_item in zip(candidates, weather_payload):
+            supported, detected_state = is_supported_location(
+                point["latitude"], point["longitude"]
+            )
+            if not supported or norm(detected_state) != norm(point["state"]):
+                continue
+
+            weather = _parse_open_meteo_response(weather_payload_item)
+            row = nearest_environment(point["latitude"], point["longitude"])
+            values = [
+                float(row["elevation"]),
+                float(row["slope"]),
+                float(row["aspect"]),
+                float(row["annual_rainfall"]),
+                float(row["soil_clay"]),
+                float(row["soil_sand"]),
+                float(row["soil_ph"]),
+                float(weather["rainfall_24h"]),
+                float(weather["rainfall_3day"]),
+                float(weather["rainfall_7day"])
+            ]
+            if not np.all(np.isfinite(values)):
+                continue
+
+            features = pd.DataFrame([values], columns=FEATURES)
+            probabilities = model.predict_proba(features)
+            classes = list(getattr(model, "classes_", []))
+            positive_index = classes.index(1) if 1 in classes else 1
+            if probabilities.shape[1] <= positive_index:
+                continue
+
+            risk = float(np.clip(probabilities[0][positive_index] * 100.0, 0.0, 100.0))
+            level, css_level, _summary = risk_info(risk)
+            if css_level not in ("high", "moderate"):
+                continue
+
+            scored_locations.append({
+                "name": point["name"],
+                "state": detected_state,
+                "latitude": point["latitude"],
+                "longitude": point["longitude"],
+                "risk": round(risk, 2),
+                "level": level,
+                "css_level": css_level,
+                "rainfall_24h": weather["rainfall_24h"],
+                "rainfall_3day": weather["rainfall_3day"],
+                "rainfall_7day": weather["rainfall_7day"],
+                "current_precipitation": weather["current_precipitation"]
+            })
+
+        scored_locations.sort(key=lambda item: item["risk"], reverse=True)
+        result = {
+            "locations": scored_locations[:5],
+            "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "source": "Open-Meteo rainfall + LandslideGuard Random Forest",
+            "refresh_minutes": 15,
+            "note": "Model-estimated susceptibility at representative locations; not confirmed landslide events or official warnings."
+        }
+        LIVE_RISK_LOCATIONS_CACHE["time"] = time.time()
+        LIVE_RISK_LOCATIONS_CACHE["data"] = result
+        return jsonify(result)
+
+    except Exception as exc:
+        print("LIVE DASHBOARD RISK LOCATIONS ERROR:", repr(exc))
+        # Keep a previous successful snapshot available if the live provider
+        # is temporarily unavailable, but mark it as stale.
+        if cached:
+            stale = dict(cached)
+            stale["stale"] = True
+            stale["error"] = "Live refresh temporarily unavailable; showing the last successful update."
+            return jsonify(stale), 200
+        return jsonify({
+            "locations": [],
+            "error": "Live overview is temporarily unavailable. Please retry later."
+        }), 503
 
 
 # ============================================================
