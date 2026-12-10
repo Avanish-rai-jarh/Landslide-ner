@@ -4094,3 +4094,42 @@ textarea {
 .menu-btn{position:relative;z-index:3002}
 }
 @media(prefers-reduced-motion:reduce){.nav-links a.nav-action{animation:none}.nav-links,.nav-backdrop{transition:none!important}}
+
+/* RESPONSIVE DASHBOARD CARD WIDTH + MAP HEIGHT CLEANUP */
+@media (max-width: 700px) {
+  .grid > aside {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 14px !important;
+  }
+
+  .grid > aside > .card,
+  .grid > aside > #environment-card {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    grid-column: 1 / -1 !important;
+  }
+
+  .grid > aside > .card:first-child,
+  .grid > aside > .card.risk {
+    justify-self: stretch !important;
+  }
+}
+
+/* The map's actual height is controlled by #map; remove oversized
+   desktop minimums that can leave unused space beneath the map content. */
+@media (min-width: 701px) {
+  .map-card,
+  #risk-map {
+    min-height: 0 !important;
+  }
+
+  #lg-map-column {
+    align-self: start !important;
+    gap: 16px !important;
+  }
+}
