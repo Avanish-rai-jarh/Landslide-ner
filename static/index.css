@@ -4133,3 +4133,10 @@ textarea {
     gap: 16px !important;
   }
 }
+
+/* Keep the four dashboard highlight cards directly under rainfall. */
+#lg-map-column > .stats {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}
