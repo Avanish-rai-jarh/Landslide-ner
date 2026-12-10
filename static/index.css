@@ -4154,3 +4154,21 @@ textarea {
   box-sizing: border-box;
   margin: 0;
 }
+
+/* Extend Environmental Conditions to the dashboard's bottom divider.
+   The right column stretches to the left column's workflow baseline;
+   only the final environment card absorbs the remaining height. */
+@media (min-width: 701px) {
+  .grid {
+    align-items: stretch;
+  }
+
+  .grid > aside {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #environment-card {
+    flex: 1 0 auto;
+  }
+}
