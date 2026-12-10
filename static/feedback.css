@@ -58,7 +58,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--cyan); outl
 .submit-button {
     width: 100%;
     display: flex;
-    justify-content: space-between;
+    position: relative;
+    justify-content: center;
     align-items: center;
     margin-top: 8px;
     padding: 14px 17px;
@@ -69,6 +70,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--cyan); outl
     font: inherit;
     font-weight: 800;
     cursor: pointer;
+}
+.submit-button span[aria-hidden="true"] {
+    position: absolute;
+    right: 17px;
 }
 .submit-button:hover { filter: brightness(1.08); }
 .submit-button:focus-visible, a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
