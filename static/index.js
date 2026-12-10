@@ -1405,6 +1405,8 @@ async function predict(
 
     loading();
 
+    let predictionHttpStatus = null;
+
     try {
 
         // ----------------------------------------------------
@@ -1555,6 +1557,8 @@ async function predict(
 
         }
 
+        predictionHttpStatus = response.status;
+
         // ----------------------------------------------------
         // READ JSON SAFELY
         // ----------------------------------------------------
@@ -1663,24 +1667,45 @@ async function predict(
             "Analysis temporarily unavailable"
         );
 
+        const temporaryServerIssue =
+            (predictionHttpStatus !== null && predictionHttpStatus >= 500) ||
+            error.name === "AbortError" ||
+            error instanceof TypeError;
+
         setText(
             textEl,
-            error.name === "AbortError"
-                ? "The prediction request took too long. Please try the location again."
+            temporaryServerIssue
+                ? "The prediction service is temporarily unavailable. The free Render service may be restarting or reaching its resource limits. Please wait a little and try again. If the problem continues, refresh the page and try later."
                 : (
                     error.message ||
-                    "The prediction could not be completed."
+                    "The prediction could not be completed. Please try again later."
                 )
         );
 
         if (reasonsEl) {
             reasonsEl.innerHTML = "";
+
+            if (temporaryServerIssue) {
+                const retryButton = document.createElement("button");
+                retryButton.type = "button";
+                retryButton.textContent = "Try prediction again";
+                retryButton.setAttribute("aria-label", "Retry prediction for this location");
+                retryButton.style.cssText = "margin-top:12px;padding:10px 16px;border:1px solid rgba(96,210,230,.55);border-radius:9px;background:rgba(32,223,242,.12);color:inherit;font:inherit;font-weight:600;cursor:pointer;";
+                retryButton.addEventListener("click", function () {
+                    if (!predictionInProgress) {
+                        predict(lat, lon, detectedState);
+                    }
+                });
+                reasonsEl.appendChild(retryButton);
+            }
         }
 
         resetEnvironment();
 
         setStatus(
-            "Prediction failed. Please try again."
+            temporaryServerIssue
+                ? "Prediction service temporarily unavailable. Please retry in a moment."
+                : "Prediction failed. Please try again."
         );
 
     } finally {
