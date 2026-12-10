@@ -151,3 +151,31 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
 @media(prefers-reduced-motion:reduce){
   .nav-links{transition:none!important}
 }
+
+
+/* FINAL MOBILE FIX: keep the page behind the drawer completely clear. */
+@media(max-width:768px){
+  .nav{
+    -webkit-backdrop-filter:none!important;
+    backdrop-filter:none!important;
+  }
+  .nav-links{
+    background:#071827!important;
+    -webkit-backdrop-filter:none!important;
+    backdrop-filter:none!important;
+    filter:none!important;
+    opacity:1!important;
+    z-index:5003!important;
+  }
+  .nav-backdrop,
+  .nav-backdrop.active{
+    background:transparent!important;
+    -webkit-backdrop-filter:none!important;
+    backdrop-filter:none!important;
+    filter:none!important;
+    opacity:1!important;
+    visibility:visible!important;
+    pointer-events:auto!important;
+    z-index:4999!important;
+  }
+}
