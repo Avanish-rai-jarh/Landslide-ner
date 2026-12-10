@@ -12,6 +12,41 @@ from shapely.geometry import shape, mapping
 
 app = Flask(__name__)
 
+# ---------------------------------
+# SEO: Sitemap
+# ---------------------------------
+
+@app.route("/sitemap.xml")
+def sitemap():
+
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+
+        <url>
+            <loc>https://landslidegaurd-ner.onrender.com/</loc>
+        </url>
+
+    </urlset>
+    """
+
+    return Response(xml, mimetype="application/xml")
+
+
+# ---------------------------------
+# SEO: Robots.txt
+# ---------------------------------
+
+@app.route("/robots.txt")
+def robots():
+
+    content = """User-agent: *
+Allow: /
+
+Sitemap: https://landslidegaurd-ner.onrender.com/sitemap.xml
+"""
+
+    return Response(content, mimetype="text/plain")
+
 
 # ============================================================
 # PATHS
