@@ -91,6 +91,7 @@
 
             <!-- Desktop navigation -->
             <div class="nav-links" id="navLinks">
+<div class="mobile-nav-heading"><span>Navigation</span><button type="button" class="nav-close-btn" id="navCloseBtn" aria-label="Close navigation menu">✕</button></div>
                 <a href="/" class="active" aria-current="page">Dashboard</a>
                 <a href="/early-warning">Early Warning</a>
                 <a href="/sources">Data Sources</a>
@@ -99,6 +100,7 @@
                 <a href="/feedback" class="nav-action nav-feedback">Feedback &amp; Bug Reports</a>
                 <a href="https://github.com/Avanish-rai-jarh/Landslide-ner" class="nav-action nav-github" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
 </div>
+<button type="button" class="nav-backdrop" id="navBackdrop" aria-label="Close navigation menu" tabindex="-1"></button>
 
             <div class="nav-right">
 
@@ -847,7 +849,8 @@
         </script>
 
             <script
-                src="{{ url_for('static', filename='index.js') }}">
+                src="{{ url_for('static', filename='nav.js') }}?v=1"></script>
+    <script src="{{ url_for('static', filename='index.js') }}">
         </script>
 
             <!-- Prediction Loading Overlay -->
