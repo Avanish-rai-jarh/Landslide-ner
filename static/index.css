@@ -4140,3 +4140,17 @@ textarea {
   box-sizing: border-box;
   margin: 0;
 }
+
+
+/* Keep stats and workflow directly below rainfall in the map column. */
+#lg-map-column > .stats {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+#lg-map-column > .workflow {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}
