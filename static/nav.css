@@ -59,3 +59,95 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
 :where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card){border:1px solid rgba(125,190,220,.17)}
 :where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card){background-clip:padding-box}
 @media(prefers-reduced-motion:reduce){body::before,:where(.status-dot,.source-status::before),:where(.about-hero,.page-header,.sources-header,.hero,.intro){animation:none!important}:where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card,.direct-links a,.stats>div,.environment-grid>div,.workflow>div,.map-card,button,.submit-button,#about,.back-link){transition:none!important}:where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card,.direct-links a,.stats>div,.environment-grid>div,.workflow>div,.map-card):hover{transform:none;box-shadow:none}}
+
+
+/* ============================================================
+   MOBILE NAVIGATION — CLEAN, OPAQUE, EASY-TO-USE DRAWER
+   Final mobile-only overrides; desktop navigation is untouched.
+   ============================================================ */
+@media(max-width:768px){
+  body.nav-menu-open{overflow:hidden!important}
+  .nav{min-height:66px!important;padding:9px 16px!important;background:rgba(5,17,29,.96)!important;border-bottom:1px solid rgba(91,208,226,.16)!important;backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important}
+  .menu-btn{width:46px!important;height:46px!important;min-width:46px!important;min-height:46px!important;border:1px solid rgba(82,224,239,.55)!important;border-radius:13px!important;background:rgba(16,48,65,.95)!important;box-shadow:0 3px 14px rgba(0,0,0,.22)!important;font-size:23px!important}
+  .nav-links{
+    width:min(365px,88vw)!important;
+    height:100vh!important;height:100dvh!important;
+    padding:22px 18px max(24px,env(safe-area-inset-bottom))!important;
+    gap:9px!important;
+    background:#071827!important;
+    background:linear-gradient(165deg,#0b2234 0%,#071827 48%,#061321 100%)!important;
+    border-left:1px solid rgba(83,220,237,.34)!important;
+    border-radius:22px 0 0 22px!important;
+    box-shadow:-18px 0 55px rgba(0,0,0,.52),-2px 0 20px rgba(32,223,242,.09)!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+    transform:translate3d(102%,0,0)!important;
+    transition:transform .28s cubic-bezier(.22,.75,.25,1),visibility .28s ease!important;
+  }
+  .nav-links.active{transform:translate3d(0,0,0)!important}
+  .mobile-nav-heading{
+    justify-content:space-between!important;
+    min-height:58px!important;
+    padding:0 1px 14px!important;
+    margin:0 0 10px!important;
+    border-bottom:1px solid rgba(130,190,210,.18)!important;
+    color:#e9fbff!important;
+  }
+  .mobile-nav-heading::before{
+    content:"MENU";
+    display:block;
+    color:#b9dce7;
+    font-size:12px;
+    font-weight:800;
+    letter-spacing:2px;
+  }
+  .nav-close-btn{
+    width:42px!important;height:42px!important;
+    border:1px solid rgba(92,222,239,.38)!important;
+    border-radius:12px!important;
+    background:rgba(28,78,96,.52)!important;
+    color:#f2fdff!important;
+    font-size:20px!important;
+  }
+  .nav-links>a,.nav-links>a.nav-action{
+    min-height:54px!important;
+    padding:14px 15px!important;
+    border:1px solid rgba(160,205,220,.13)!important;
+    border-radius:13px!important;
+    background:rgba(255,255,255,.045)!important;
+    color:#eaf7fb!important;
+    font-size:14px!important;
+    font-weight:650!important;
+    letter-spacing:.1px!important;
+    box-shadow:none!important;
+    animation:none!important;
+  }
+  .nav-links>a::before{color:#55dce9!important;font-size:17px!important}
+  .nav-links>a.active{
+    border-color:rgba(70,218,235,.48)!important;
+    background:rgba(30,145,164,.19)!important;
+    color:#8bf1fa!important;
+    box-shadow:inset 3px 0 0 #46d9e8!important;
+  }
+  .nav-links>a.nav-feedback{
+    margin-top:auto!important;
+    border-color:rgba(69,215,233,.38)!important;
+    background:rgba(25,115,135,.20)!important;
+  }
+  .nav-links>a.nav-github{
+    border-color:rgba(160,205,220,.2)!important;
+    background:rgba(255,255,255,.065)!important;
+  }
+  .nav-links>a.nav-action::after{display:none!important;animation:none!important}
+  .nav-links>a:hover,.nav-links>a.nav-action:hover{
+    transform:translateX(2px)!important;
+    border-color:rgba(90,225,239,.48)!important;
+    box-shadow:none!important;
+  }
+  .nav-backdrop{
+    background:rgba(0,7,14,.72)!important;
+    backdrop-filter:blur(2px)!important;-webkit-backdrop-filter:blur(2px)!important;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .nav-links{transition:none!important}
+}
