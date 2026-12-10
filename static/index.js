@@ -1045,19 +1045,34 @@ async function getBrowserRainfall(lat, lon) {
 
     }
 
-    const cleanRainfall =
-        rainfall.map(
-            function (value) {
-
-                return Number.isFinite(value)
-                    ? value
-                    : 0;
-
-            }
+    if (hourly.rain.some(value => value === null || value === undefined)) {
+        throw new Error(
+            "Open-Meteo returned incomplete hourly rainfall data. Please retry."
         );
+    }
 
-    const current =
-        data.current || {};
+    const cleanRainfall = rainfall.slice();
+
+    if (cleanRainfall.some(value => !Number.isFinite(value) || value < 0)) {
+        throw new Error(
+            "Open-Meteo returned invalid rainfall values. Please retry."
+        );
+    }
+
+    const current = data.current || {};
+    const currentRain = Number(current.rain ?? 0);
+    const currentPrecipitation = Number(current.precipitation ?? 0);
+
+    if (
+        !Number.isFinite(currentRain) ||
+        currentRain < 0 ||
+        !Number.isFinite(currentPrecipitation) ||
+        currentPrecipitation < 0
+    ) {
+        throw new Error(
+            "Open-Meteo returned invalid current weather values. Please retry."
+        );
+    }
 
     const rainfall_24h =
         Number(
@@ -1103,15 +1118,9 @@ async function getBrowserRainfall(lat, lon) {
 
         rainfall_7day,
 
-        current_rain:
-            Number(
-                current.rain || 0
-            ),
+        current_rain: currentRain,
 
-        current_precipitation:
-            Number(
-                current.precipitation || 0
-            ),
+        current_precipitation: currentPrecipitation,
 
         source:
             "Open-Meteo",
@@ -1252,88 +1261,6 @@ function showResult(result) {
                 "low";
 
         }
-
-    }
-
-    // --------------------------------------------------------
-    // HIGH RISK ALERT
-    // --------------------------------------------------------
-
-    if (safeRisk >= 60) {
-
-        const environment =
-            result.environment || {};
-
-        const elevation =
-            Number(
-                environment.elevation
-            );
-
-        const rain24 =
-            Number(
-                environment.rainfall_24h
-            );
-
-        const rain3 =
-            Number(
-                environment.rainfall_3day
-            );
-
-        const rain7 =
-            Number(
-                environment.rainfall_7day
-            );
-
-        setTimeout(
-            function () {
-
-                alert(
-                    "⚠ HIGH LANDSLIDE RISK\n\n" +
-                    "Location: " +
-                    (
-                        result.state ||
-                        "Selected location"
-                    ) +
-                    "\n\n" +
-                    "Risk Score: " +
-                    safeRisk.toFixed(1) +
-                    "%\n\n" +
-                    "Elevation: " +
-                    (
-                        Number.isFinite(elevation)
-                            ? elevation.toFixed(2) + " m"
-                            : "--"
-                    ) +
-                    "\n\n" +
-                    "Live Rainfall:\n" +
-                    "Last 24 Hours: " +
-                    (
-                        Number.isFinite(rain24)
-                            ? rain24.toFixed(2) + " mm"
-                            : "--"
-                    ) +
-                    "\n" +
-                    "Last 3 Days: " +
-                    (
-                        Number.isFinite(rain3)
-                            ? rain3.toFixed(2) + " mm"
-                            : "--"
-                    ) +
-                    "\n" +
-                    "Last 7 Days: " +
-                    (
-                        Number.isFinite(rain7)
-                            ? rain7.toFixed(2) + " mm"
-                            : "--"
-                    ) +
-                    "\n\n" +
-                    "This location has a high landslide susceptibility score.\n" +
-                    "Please monitor the location and current environmental conditions."
-                );
-
-            },
-            150
-        );
 
     }
 
