@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+<title id="title">LandslideGuard — Northeast India landslide susceptibility</title>
+<desc id="desc">An AI-based landslide susceptibility assessment prototype focused on Northeast India.</desc>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#071421"/><stop offset="1" stop-color="#12364a"/></linearGradient>
+ <linearGradient id="ridge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#39d6b2" stop-opacity=".85"/><stop offset="1" stop-color="#168b82" stop-opacity=".18"/></linearGradient>
+ <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M42 0H0V42" fill="none" stroke="#a8d5df" stroke-opacity=".09"/></pattern>
+</defs>
+<rect width="1200" height="630" fill="url(#bg)"/><rect width="1200" height="630" fill="url(#grid)"/>
+<circle cx="1030" cy="120" r="230" fill="#20c6a6" opacity=".07"/>
+<path d="M0 490 170 330 285 410 475 210 650 395 820 255 1020 425 1200 290V630H0Z" fill="#0d2638"/>
+<path d="M0 525 170 385 285 455 475 270 650 435 820 315 1020 465 1200 350V630H0Z" fill="url(#ridge)"/>
+<path d="M0 545 170 410 285 480 475 295 650 460 820 340 1020 490 1200 375" fill="none" stroke="#54e3c1" stroke-width="4" opacity=".85"/>
+<g font-family="Arial,Helvetica,sans-serif">
+ <text x="82" y="105" fill="#62e6c6" font-size="22" font-weight="700" letter-spacing="5">NORTHEAST INDIA · GEOINTELLIGENCE</text>
+ <text x="78" y="210" fill="#f2f8fb" font-size="76" font-weight="800">LandslideGuard</text>
+ <text x="82" y="274" fill="#c5d7e0" font-size="31">Landslide susceptibility assessment</text>
+ <text x="82" y="321" fill="#c5d7e0" font-size="31">for the North Eastern Region of India</text>
+ <rect x="82" y="365" width="350" height="54" rx="27" fill="#1bc6a4"/>
+ <text x="108" y="400" fill="#06231f" font-size="19" font-weight="700" letter-spacing="1">AI-BASED RESEARCH PROTOTYPE</text>
+ <text x="84" y="585" fill="#b1c5d0" font-size="18">Explore environmental context, rainfall indicators and model estimates.</text>
+</g></svg>
