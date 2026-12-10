@@ -34,7 +34,7 @@
  .nav-links>a.nav-feedback{margin-left:0!important;background:rgba(32,223,242,.12)!important}
  .nav-links>a.nav-github{background:rgba(32,223,242,.07)!important}
  .nav-links>a.nav-action::after{inset:-2px!important}
- .nav-backdrop{display:block!important;position:fixed!important;inset:0!important;z-index:5002!important;width:100vw!important;height:100vh!important;height:100dvh!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:rgba(2,10,18,.56)!important;backdrop-filter:blur(3px)!important;-webkit-backdrop-filter:blur(3px)!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .25s ease,visibility .25s ease!important}
+ .nav-backdrop{display:block!important;position:fixed!important;inset:0!important;z-index:4999!important;width:100vw!important;height:100vh!important;height:100dvh!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:rgba(2,10,18,.72)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .25s ease,visibility .25s ease!important}
  .nav-backdrop.active{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 }
 @media(prefers-reduced-motion:reduce){.nav-links a.nav-action,.nav-links a.nav-action::after{animation:none!important}.nav-links,.nav-backdrop{transition:none!important}}
@@ -145,7 +145,7 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
   }
   .nav-backdrop{
     background:rgba(0,7,14,.72)!important;
-    backdrop-filter:blur(2px)!important;-webkit-backdrop-filter:blur(2px)!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   }
 }
 @media(prefers-reduced-motion:reduce){
