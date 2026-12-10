@@ -38,3 +38,24 @@
  .nav-backdrop.active{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 }
 @media(prefers-reduced-motion:reduce){.nav-links a.nav-action,.nav-links a.nav-action::after{animation:none!important}.nav-links,.nav-backdrop{transition:none!important}}
+
+
+/* ============================================================
+   LANDSLIDEGUARD — AMBIENT MOTION & POLISHED SURFACES
+   Shared across the dashboard and information pages.
+   ============================================================ */
+body{isolation:isolate;position:relative}
+body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 18% 22%,rgba(32,223,242,.105),transparent 29%),radial-gradient(ellipse at 82% 38%,rgba(39,229,184,.075),transparent 27%),radial-gradient(ellipse at 54% 92%,rgba(32,135,242,.065),transparent 32%);background-size:140% 140%;animation:lgAmbientDrift 22s ease-in-out infinite alternate}
+@keyframes lgAmbientDrift{0%{transform:translate3d(-1.2%,0,0) scale(1);opacity:.65}100%{transform:translate3d(1.2%,-1%,0) scale(1.045);opacity:1}}
+:where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card,.direct-links a,.stats>div,.environment-grid>div,.workflow>div,.map-card){border-radius:18px;transition:transform .32s cubic-bezier(.2,.75,.25,1),border-color .32s ease,box-shadow .32s ease}
+:where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card,.direct-links a,.stats>div,.environment-grid>div,.workflow>div,.map-card):hover{transform:translateY(-4px);border-color:rgba(63,225,244,.38);box-shadow:0 14px 36px rgba(0,0,0,.20),0 0 22px rgba(32,223,242,.075)}
+:where(button,.submit-button,#about,.back-link){transition:transform .24s ease,box-shadow .24s ease,border-color .24s ease,background-color .24s ease}
+:where(button,.submit-button,#about):hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(32,223,242,.14)}
+:where(.about-hero,.page-header,.sources-header,.hero,.intro){animation:lgRiseIn .72s cubic-bezier(.2,.7,.2,1) both}
+@keyframes lgRiseIn{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}
+:where(.status-dot,.source-status::before){animation:lgStatusGlow 2.4s ease-in-out infinite}
+@keyframes lgStatusGlow{0%,100%{filter:drop-shadow(0 0 1px rgba(82,231,163,.25));opacity:.8}50%{filter:drop-shadow(0 0 8px rgba(82,231,163,.8));opacity:1}}
+:where(.eyebrow,.section-label){text-shadow:0 0 16px rgba(32,223,242,.18)}
+:where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card){border:1px solid rgba(125,190,220,.17)}
+:where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card){background-clip:padding-box}
+@media(prefers-reduced-motion:reduce){body::before,:where(.status-dot,.source-status::before),:where(.about-hero,.page-header,.sources-header,.hero,.intro){animation:none!important}:where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card,.direct-links a,.stats>div,.environment-grid>div,.workflow>div,.map-card,button,.submit-button,#about,.back-link){transition:none!important}:where(.card,.source-card,.system-card,.technology-item,.limitation-card,.hero-status,.scope-box,.pipeline-step,.transparency-card,.signal-chart-card,.alert-panel,.feedback-card,.direct-links a,.stats>div,.environment-grid>div,.workflow>div,.map-card):hover{transform:none;box-shadow:none}}
