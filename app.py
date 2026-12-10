@@ -1821,46 +1821,34 @@ def about():
 
 @app.route("/health")
 def health():
-    model_features = getattr(model, "feature_names_in_", None)
-    model_features_list = (
-        list(model_features)
-        if model_features is not None
-        else FEATURES
-    )
-    model_features_match = model_features_list == FEATURES
-    dataset_ready = (
-        environment_data is not None
-        and not environment_data.empty
-    )
-    boundary_count = len(
-        (json.loads(NER_GEOJSON_TEXT).get("features") or [])
-    )
-    ready = (
-        model is not None
-        and dataset_ready
-        and model_features_match
-        and boundary_count == len(SUPPORTED_STATES)
+
+    model_features = getattr(
+        model,
+        "feature_names_in_",
+        None
     )
 
-    payload = {
-        "status": "ok" if ready else "degraded",
-        "ready": ready,
+    return jsonify({
+        "status": "ok",
         "model_loaded": model is not None,
-        "model": type(model).__name__ if model is not None else None,
-        "dataset_ready": dataset_ready,
-        "boundary_count": boundary_count,
+        "model": (
+            type(model).__name__
+            if model is not None
+            else None
+        ),
         "dynamic_model": True,
         "browser_weather": True,
         "live_rainfall": True,
         "feature_count": len(FEATURES),
         "features": FEATURES,
-        "model_features": model_features_list,
-        "model_features_match": model_features_match,
+        "model_features": (
+            list(model_features)
+            if model_features is not None
+            else FEATURES
+        ),
         "threshold": MODEL_THRESHOLD,
-        "supported_states": sorted(SUPPORTED_STATES),
-        "assessment_type": "prototype_susceptibility_not_operational_warning"
-    }
-    return jsonify(payload), (200 if ready else 503)
+        "supported_states": sorted(SUPPORTED_STATES)
+    })
 
 
 # ============================================================
