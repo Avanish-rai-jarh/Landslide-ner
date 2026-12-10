@@ -1693,7 +1693,7 @@ async function predict(
                 retryButton.style.cssText = "margin-top:12px;padding:10px 16px;border:1px solid rgba(96,210,230,.55);border-radius:9px;background:rgba(32,223,242,.12);color:inherit;font:inherit;font-weight:600;cursor:pointer;";
                 retryButton.addEventListener("click", function () {
                     if (!predictionInProgress) {
-                        predict(lat, lon, detectedState);
+                        predict(lat, lon, state || getStateFromPoint(lat, lon));
                     }
                 });
                 reasonsEl.appendChild(retryButton);
