@@ -167,16 +167,20 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
     opacity:1!important;
     z-index:5003!important;
   }
-  .nav-backdrop,
-  .nav-backdrop.active{
+  .nav-backdrop{
     background:transparent!important;
     -webkit-backdrop-filter:none!important;
     backdrop-filter:none!important;
     filter:none!important;
+    opacity:0!important;
+    visibility:hidden!important;
+    pointer-events:none!important;
+    z-index:4999!important;
+  }
+  .nav-backdrop.active{
     opacity:1!important;
     visibility:visible!important;
     pointer-events:auto!important;
-    z-index:4999!important;
   }
 }
 
