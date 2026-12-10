@@ -703,9 +703,7 @@ function loading() {
     if (gauge) {
 
         gauge.style.background =
-            "conic-gradient(" +
-            "#20dff2 0deg, " +
-            "rgba(255,255,255,.07) 0deg)";
+            "conic-gradient(rgba(255,255,255,.07) 0deg 360deg)";
 
     }
 
