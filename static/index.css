@@ -4216,3 +4216,30 @@ textarea {
     filter: none;
   }
 }
+
+
+/* MOBILE ORDER: keep the map and assessment panels first; move the
+   four overview tiles and workflow to the bottom of the page. */
+@media (max-width: 700px) {
+  .grid {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 16px !important;
+  }
+
+  #lg-map-column,
+  .grid > aside {
+    display: contents !important;
+  }
+
+  .stats {
+    order: 90 !important;
+    margin: 8px 0 0 !important;
+  }
+
+  .workflow {
+    order: 91 !important;
+    margin-bottom: 8px !important;
+  }
+}
