@@ -34,6 +34,17 @@ def add_response_headers(response):
 
     return response
 
+@app.errorhandler(413)
+def handle_payload_too_large(_error):
+    """Return a predictable response when an API payload exceeds the limit."""
+    message = "Request is too large. Please reduce the submitted data and try again."
+
+    if request.path in ("/predict", "/search-location"):
+        return jsonify({"error": message}), 413
+
+    return message, 413
+
+
 # ---------------------------------
 # SEO: Sitemap
 # ---------------------------------
