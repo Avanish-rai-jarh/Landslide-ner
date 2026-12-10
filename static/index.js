@@ -98,6 +98,11 @@ let regionLayer = null;
 let regionReady = false;
 let predictionInProgress = false;
 
+let liveRiskLayer = L.layerGroup().addTo(map);
+let liveRiskRefreshTimer = null;
+let liveRiskRequestInProgress = false;
+
+
 
 // ============================================================
 // BROWSER WEATHER CACHE
@@ -1830,6 +1835,80 @@ async function selectLocation(
 
 
 // ============================================================
+// LIVE MODEL-ASSESSED LOCATIONS
+// ============================================================
+
+async function refreshLiveRiskLocations() {
+    if (liveRiskRequestInProgress) return;
+    liveRiskRequestInProgress = true;
+
+    try {
+        const response = await fetch("/live-risk-locations", {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            cache: "no-store"
+        });
+
+        const result = await response.json();
+        if (!response.ok) {
+            throw new Error(result.error || `Live overview returned HTTP ${response.status}.`);
+        }
+
+        if (!Array.isArray(result.locations)) {
+            throw new Error("Live overview response was incomplete.");
+        }
+
+        // Replace only this dedicated layer. The selected-location marker
+        // and the state-boundary layer remain untouched.
+        liveRiskLayer.clearLayers();
+
+        result.locations.forEach(location => {
+            const isHigh = location.css_level === "high";
+            const color = isHigh ? "#ef5350" : "#f0ad4e";
+            const point = L.circleMarker(
+                [Number(location.latitude), Number(location.longitude)],
+                {
+                    radius: 9,
+                    color,
+                    weight: 2,
+                    opacity: 1,
+                    fillColor: color,
+                    fillOpacity: 0.82
+                }
+            );
+
+            const popup = document.createElement("div");
+            const heading = document.createElement("strong");
+            heading.textContent = `${location.name}, ${location.state}`;
+            const details = document.createElement("div");
+            details.textContent = `${location.level} · ${Number(location.risk).toFixed(1)}% model score`;
+            const rainfall = document.createElement("div");
+            rainfall.textContent = `Rainfall: 24h ${Number(location.rainfall_24h).toFixed(1)} mm · 3d ${Number(location.rainfall_3day).toFixed(1)} mm · 7d ${Number(location.rainfall_7day).toFixed(1)} mm`;
+            const note = document.createElement("small");
+            note.textContent = "Model-estimated susceptibility, not a confirmed landslide or official warning.";
+            note.style.display = "block";
+            note.style.marginTop = "6px";
+            popup.append(heading, details, rainfall, note);
+            point.bindPopup(popup);
+            point.addTo(liveRiskLayer);
+        });
+
+        console.log(
+            "Live risk locations refreshed:",
+            result.locations.length,
+            "qualifying locations",
+            result.updated_at || "",
+            result.stale ? "(stale snapshot)" : ""
+        );
+    } catch (error) {
+        // Keep the last successful markers visible during temporary outages.
+        console.warn("Live risk locations could not be refreshed:", error);
+    } finally {
+        liveRiskRequestInProgress = false;
+    }
+}
+
+// ============================================================
 // MAP CLICK
 // ============================================================
 
@@ -2252,6 +2331,15 @@ window.addEventListener(
                 );
 
                 loadRegion();
+                refreshLiveRiskLocations();
+
+                if (liveRiskRefreshTimer) {
+                    clearInterval(liveRiskRefreshTimer);
+                }
+                liveRiskRefreshTimer = setInterval(
+                    refreshLiveRiskLocations,
+                    15 * 60 * 1000
+                );
 
             },
             300
