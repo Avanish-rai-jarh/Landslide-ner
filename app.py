@@ -23,7 +23,6 @@ def sitemap():
         "https://landslidegaurd-ner.onrender.com/",
         "https://landslidegaurd-ner.onrender.com/about",
         "https://landslidegaurd-ner.onrender.com/early-warning",
-        "https://landslidegaurd-ner.onrender.com/risk-map",
         "https://landslidegaurd-ner.onrender.com/sources",
     ]
 
@@ -1797,9 +1796,6 @@ def about():
     return render_template("about.html")
 
 
-@app.route("/risk-map")
-def risk_map():
-    return render_template("risk-map.html")
 
 
 # ============================================================
