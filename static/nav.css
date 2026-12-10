@@ -179,3 +179,23 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
     z-index:4999!important;
   }
 }
+
+/* SHARED AI MONITORING LABEL — consistent typography and color on all pages. */
+.nav .nav-right .live{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  white-space:nowrap!important;
+  color:#7af6dc!important;
+  font-family:inherit!important;
+  font-size:9px!important;
+  font-weight:800!important;
+  letter-spacing:1.2px!important;
+  line-height:1.2!important;
+  text-transform:uppercase!important;
+  padding:9px 12px!important;
+  border:1px solid rgba(39,229,184,.25)!important;
+  border-radius:30px!important;
+  background:rgba(39,229,184,.07)!important;
+  box-sizing:border-box!important;
+}
