@@ -27,6 +27,10 @@ def add_response_headers(response):
 
     if request.path in ("/health", "/predict", "/search-location"):
         response.headers["Cache-Control"] = "no-store"
+    elif request.endpoint == "static":
+        # Static CSS/JS/images can be reused briefly between page visits.
+        # Keep this short so a new deployment is picked up promptly.
+        response.headers["Cache-Control"] = "public, max-age=3600"
 
     return response
 
