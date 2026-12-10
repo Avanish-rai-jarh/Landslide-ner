@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#06111d">
+    <title>Feedback &amp; Bug Reports | LandslideGuard</title>
+    <meta name="description" content="Report a bug, suggest an improvement, or ask a question about LandslideGuard.">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='feedback.css') }}">
+</head>
+<body>
+    <header class="feedback-nav">
+        <a class="brand" href="/">◈ Landslide<span>Guard</span></a>
+        <a class="back-link" href="/">← Back to dashboard</a>
+    </header>
+
+    <main class="feedback-main">
+        <section class="intro">
+            <span class="eyebrow">FEEDBACK &amp; CONTRIBUTIONS</span>
+            <h1>Help make LandslideGuard better.</h1>
+            <p>Found something that is not working, have an idea, or need clarification? Send feedback directly to the project's GitHub issue tracker.</p>
+        </section>
+
+        <section class="feedback-card" aria-labelledby="form-title">
+            <h2 id="form-title">Submit feedback</h2>
+            <p class="card-note">Complete the fields below. We'll prepare a GitHub issue with the right category and details.</p>
+
+            <form id="feedback-form">
+                <label for="feedback-type">What would you like to send?</label>
+                <select id="feedback-type" name="type" required>
+                    <option value="bug">Report a bug</option>
+                    <option value="feature">Suggest a feature</option>
+                    <option value="question">Ask a question</option>
+                </select>
+
+                <label for="feedback-title">Short title</label>
+                <input id="feedback-title" name="title" type="text" maxlength="120" placeholder="e.g. Map boundaries are not loading" required>
+
+                <label for="feedback-details">Describe it</label>
+                <textarea id="feedback-details" name="details" rows="6" maxlength="5000" placeholder="Tell us what happened or describe your suggestion..." required></textarea>
+
+                <div id="bug-fields" class="conditional-fields">
+                    <label for="feedback-steps">Steps to reproduce (optional)</label>
+                    <textarea id="feedback-steps" name="steps" rows="3" maxlength="2000" placeholder="1. Open the dashboard&#10;2. Select a location&#10;3. Describe what happened"></textarea>
+
+                    <label for="feedback-expected">What did you expect? (optional)</label>
+                    <input id="feedback-expected" name="expected" type="text" maxlength="500" placeholder="What should have happened?">
+                </div>
+
+                <p class="privacy-note">Please do not include passwords, private contact details, or other sensitive information. You will review and submit the issue on GitHub; a GitHub account may be required.</p>
+                <button type="submit" class="submit-button"><span>Continue to GitHub</span><span aria-hidden="true">↗</span></button>
+                <p id="form-status" class="form-status" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+
+        <section class="direct-links">
+            <a href="https://github.com/Avanish-rai-jarh/Landslide-ner/issues" target="_blank" rel="noopener noreferrer">Browse existing reports <span>↗</span></a>
+            <a href="https://github.com/Avanish-rai-jarh/Landslide-ner" target="_blank" rel="noopener noreferrer">View source code <span>↗</span></a>
+        </section>
+    </main>
+
+    <footer class="feedback-footer">LandslideGuard · Built to support landslide susceptibility awareness in Northeast India.</footer>
+    <script src="{{ url_for('static', filename='feedback.js') }}"></script>
+</body>
+</html>
