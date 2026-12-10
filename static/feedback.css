@@ -55,12 +55,13 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--cyan); outl
 .conditional-fields { display: grid; gap: 11px; }
 .conditional-fields[hidden] { display: none; }
 .privacy-note { margin: 10px 0 4px; color: var(--muted); font-size: .82rem; line-height: 1.6; }
-.submit-button {
+.feedback-card form button.submit-button {
     width: 100%;
-    display: flex;
-    position: relative;
-    justify-content: center;
+    display: grid;
+    grid-template-columns: 1fr auto;
     align-items: center;
+    position: relative;
+    text-align: center;
     margin-top: 8px;
     padding: 14px 17px;
     border: 0;
@@ -71,9 +72,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--cyan); outl
     font-weight: 800;
     cursor: pointer;
 }
-.submit-button span[aria-hidden="true"] {
-    position: absolute;
-    right: 17px;
+.feedback-card form button.submit-button span:first-child {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+    text-align: center;
+}
+.feedback-card form button.submit-button span[aria-hidden="true"] {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
 }
 .submit-button:hover { filter: brightness(1.08); }
 .submit-button:focus-visible, a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
