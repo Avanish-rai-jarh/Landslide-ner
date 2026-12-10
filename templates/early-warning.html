@@ -36,11 +36,8 @@
 
     
 
-    <link
-        rel="stylesheet"
-        href="{{ url_for('static', filename='early-warning.css') }}"
-        <link rel="stylesheet" href="{{ url_for('static', filename='nav.css') }}?v=2">
-    >
+    <link rel="stylesheet" href="{{ url_for('static', filename='early-warning.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='nav.css') }}?v=3">
 
 
     <script type="application/ld+json">
@@ -83,7 +80,7 @@
         class="nav-links"
         id="navLinks"
     >
-<div class="mobile-nav-heading"><span>Navigation</span><button type="button" class="nav-close-btn" id="navCloseBtn" aria-label="Close navigation menu">✕</button></div>
+<div class="mobile-nav-heading"><button type="button" class="nav-close-btn" id="navCloseBtn" aria-label="Close navigation menu">✕</button></div>
 
         <a href="/">
             Dashboard
@@ -887,7 +884,7 @@
 </div>
 
 
-<script src="{{ url_for('static', filename='nav.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='nav.js') }}?v=3"></script>
 <script src="{{ url_for('static', filename='early-warning.js') }}"></script>
 
 </body>
