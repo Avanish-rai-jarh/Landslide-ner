@@ -1863,13 +1863,23 @@ async function refreshLiveRiskLocations() {
         liveRiskLayer.clearLayers();
 
         result.locations.forEach(location => {
+            const level = String(location.level || "").trim().toLowerCase();
+            const isHigh = level === "high";
+            const signalColor = isHigh ? "#e53935" : "#ff9800";
+            const signalClass = isHigh
+                ? "live-risk-signal-high"
+                : "live-risk-signal-moderate";
+
             const point = L.circleMarker(
                 [Number(location.latitude), Number(location.longitude)],
                 {
-                    radius: 5,
-                    stroke: false,
-                    fillColor: "#ef5350",
-                    fillOpacity: 1
+                    radius: isHigh ? 8 : 7,
+                    color: signalColor,
+                    weight: 2,
+                    opacity: 1,
+                    fillColor: signalColor,
+                    fillOpacity: 1,
+                    className: signalClass
                 }
             );
 
