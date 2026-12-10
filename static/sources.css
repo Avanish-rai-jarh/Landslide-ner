@@ -1208,3 +1208,27 @@ textarea {
         padding-right: 12px;
     }
 }
+
+
+/* Feedback and repository links shared by all page footers */
+.feedback-footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px 22px;
+    margin-top: 14px;
+}
+.feedback-footer-links a {
+    color: var(--cyan, #20dff2);
+    font-size: .9rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+.feedback-footer-links a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.feedback-footer-links a:focus-visible {
+    outline: 2px solid var(--cyan, #20dff2);
+    outline-offset: 4px;
+}
