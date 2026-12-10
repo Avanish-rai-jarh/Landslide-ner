@@ -521,7 +521,22 @@ async function loadRegion() {
 
         regionReady = true;
 
+        // Recalculate the map viewport, then frame all eight
+        // Northeast state boundaries so they are visible on load.
         map.invalidateSize(true);
+
+        const regionBounds = regionLayer.getBounds();
+
+        if (regionBounds.isValid()) {
+            map.fitBounds(
+                regionBounds,
+                {
+                    padding: [24, 24],
+                    maxZoom: 7,
+                    animate: false
+                }
+            );
+        }
 
         regionLayer.bringToFront();
 
