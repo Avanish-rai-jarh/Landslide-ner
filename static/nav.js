@@ -24,7 +24,17 @@
   if(close)close.addEventListener("click",function(){setOpen(false);});
   backdrop.addEventListener("click",function(){setOpen(false);});
   panel.querySelectorAll("a").forEach(function(link){link.addEventListener("click",function(){setOpen(false);});});
-  document.addEventListener("keydown",function(event){if(event.key==="Escape"&&isOpen())setOpen(false);});
+  document.addEventListener("keydown",function(event){
+   if(!isOpen())return;
+   if(event.key==="Escape"){setOpen(false);return;}
+   if(event.key==="Tab"){
+    const focusable=Array.from(panel.querySelectorAll('a[href],button:not([disabled])')).filter(function(el){return el.offsetParent!==null;});
+    if(!focusable.length)return;
+    const first=focusable[0],last=focusable[focusable.length-1];
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+   }
+  });
   window.addEventListener("resize",function(){if(window.innerWidth>768&&isOpen())setOpen(false);});
  }
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
