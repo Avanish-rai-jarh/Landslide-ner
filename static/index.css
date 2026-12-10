@@ -3953,6 +3953,12 @@ iframe {
     max-width: 100%;
 }
 
+/* Leaflet sizes its canvas in map coordinates (including device-pixel
+   scaling). Do not constrain it with the global responsive canvas rule. */
+.leaflet-container .leaflet-overlay-pane canvas {
+    max-width: none;
+}
+
 input,
 select,
 textarea {
