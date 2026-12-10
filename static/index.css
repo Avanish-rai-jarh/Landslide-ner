@@ -4172,3 +4172,22 @@ textarea {
     flex: 1 0 auto;
   }
 }
+
+
+/* Live susceptibility signals: red = high, amber = moderate. */
+.live-risk-signal-high,
+.live-risk-signal-moderate {
+  animation: liveRiskSignalBlink 1.1s steps(2, start) infinite;
+}
+
+@keyframes liveRiskSignalBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.18; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-risk-signal-high,
+  .live-risk-signal-moderate {
+    animation: none;
+  }
+}
