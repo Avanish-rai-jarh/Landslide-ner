@@ -19,15 +19,25 @@ app = Flask(__name__)
 @app.route("/sitemap.xml")
 def sitemap():
 
-    xml = """<?xml version="1.0" encoding="UTF-8"?>
-    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    pages = [
+        "https://landslidegaurd-ner.onrender.com/",
+        "https://landslidegaurd-ner.onrender.com/about",
+        "https://landslidegaurd-ner.onrender.com/early-warning",
+        "https://landslidegaurd-ner.onrender.com/risk-map",
+        "https://landslidegaurd-ner.onrender.com/sources",
+    ]
 
-        <url>
-            <loc>https://landslidegaurd-ner.onrender.com/</loc>
-        </url>
+    urls = "".join(
+        f"<url><loc>{url}</loc></url>"
+        for url in pages
+    )
 
-    </urlset>
-    """
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"{urls}"
+        "</urlset>"
+    )
 
     return Response(xml, mimetype="application/xml")
 
@@ -1785,6 +1795,11 @@ def sources():
 @app.route("/about")
 def about():
     return render_template("about.html")
+
+
+@app.route("/risk-map")
+def risk_map():
+    return render_template("risk-map.html")
 
 
 # ============================================================
