@@ -11,6 +11,24 @@ from shapely.geometry import shape, mapping
 
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+
+
+@app.after_request
+def add_response_headers(response):
+    """Apply conservative browser security and API cache headers."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=()"
+    )
+
+    if request.path in ("/health", "/predict", "/search-location"):
+        response.headers["Cache-Control"] = "no-store"
+
+    return response
 
 # ---------------------------------
 # SEO: Sitemap
@@ -1407,10 +1425,9 @@ def normalize_client_weather(
 
         if (
             not np.isfinite(value)
-            or
-            value < 0
+            or value < 0
+            or value > 10000
         ):
-
             return None
 
 
@@ -1804,60 +1821,46 @@ def about():
 
 @app.route("/health")
 def health():
-
-    model_features = getattr(
-        model,
-        "feature_names_in_",
-        None
+    model_features = getattr(model, "feature_names_in_", None)
+    model_features_list = (
+        list(model_features)
+        if model_features is not None
+        else FEATURES
+    )
+    model_features_match = model_features_list == FEATURES
+    dataset_ready = (
+        environment_data is not None
+        and not environment_data.empty
+    )
+    boundary_count = len(
+        (json.loads(NER_GEOJSON_TEXT).get("features") or [])
+    )
+    ready = (
+        model is not None
+        and dataset_ready
+        and model_features_match
+        and boundary_count == len(SUPPORTED_STATES)
     )
 
-
-    return jsonify({
-
-        "status":
-            "ok",
-
-        "model_loaded":
-            model is not None,
-
-        "model":
-            (
-                type(model).__name__
-                if model is not None
-                else None
-            ),
-
-        "dynamic_model":
-            True,
-
-        "browser_weather":
-            True,
-
-        "live_rainfall":
-            True,
-
-        "feature_count":
-            len(FEATURES),
-
-        "features":
-            FEATURES,
-
-        "model_features":
-            (
-                list(model_features)
-                if model_features is not None
-                else FEATURES
-            ),
-
-        "threshold":
-            MODEL_THRESHOLD,
-
-        "supported_states":
-            sorted(
-                SUPPORTED_STATES
-            )
-
-    })
+    payload = {
+        "status": "ok" if ready else "degraded",
+        "ready": ready,
+        "model_loaded": model is not None,
+        "model": type(model).__name__ if model is not None else None,
+        "dataset_ready": dataset_ready,
+        "boundary_count": boundary_count,
+        "dynamic_model": True,
+        "browser_weather": True,
+        "live_rainfall": True,
+        "feature_count": len(FEATURES),
+        "features": FEATURES,
+        "model_features": model_features_list,
+        "model_features_match": model_features_match,
+        "threshold": MODEL_THRESHOLD,
+        "supported_states": sorted(SUPPORTED_STATES),
+        "assessment_type": "prototype_susceptibility_not_operational_warning"
+    }
+    return jsonify(payload), (200 if ready else 503)
 
 
 # ============================================================
@@ -1893,15 +1896,22 @@ def ner_states():
 @app.route("/search-location", methods=["POST"])
 def search_location():
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({
+            "error": "A JSON object containing a location is required."
+        }), 400
 
-    query = str(
-        data.get("location", "")
-    ).strip()
+    query = str(data.get("location", "")).strip()
 
     if not query:
         return jsonify({
             "error": "Enter a location to search."
+        }), 400
+
+    if len(query) > 120:
+        return jsonify({
+            "error": "Location search must be 120 characters or fewer."
         }), 400
 
     try:
@@ -1933,6 +1943,16 @@ def search_location():
 
         lat = float(result["latitude"])
         lon = float(result["longitude"])
+
+        if not (
+            np.isfinite(lat)
+            and np.isfinite(lon)
+            and -90 <= lat <= 90
+            and -180 <= lon <= 180
+        ):
+            return jsonify({
+                "error": "Location service returned invalid coordinates."
+            }), 502
 
         supported, state = is_supported_location(
             lat,
@@ -2032,12 +2052,16 @@ def predict():
     start = time.time()
 
 
-    data = (
-        request.get_json(
-            silent=True
-        )
-        or {}
-    )
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({
+            "error": "A JSON object containing latitude and longitude is required."
+        }), 400
+
+    if model is None or environment_data is None or environment_data.empty:
+        return jsonify({
+            "error": "Prediction service is not ready. Please try again later."
+        }), 503
 
 
     # --------------------------------------------------------
@@ -2363,10 +2387,20 @@ def predict():
             )
 
 
+        classes = list(getattr(model, "classes_", []))
+        positive_class_index = (
+            classes.index(1)
+            if 1 in classes
+            else 1
+        )
+
+        if positive_class_index >= probability_values.shape[1]:
+            raise RuntimeError(
+                "The loaded model does not expose a positive-class probability."
+            )
+
         probability = float(
-
-            probability_values[0][1]
-
+            probability_values[0][positive_class_index]
         )
 
 
@@ -2715,16 +2749,8 @@ def predict():
 
 
         return jsonify({
-
-            "error":
-                "Prediction failed.",
-
-            "details":
-                str(exc),
-
-            "elapsed_seconds":
-                elapsed
-
+            "error": "Prediction could not be completed. Please retry shortly.",
+            "elapsed_seconds": elapsed
         }), 500
 
 
