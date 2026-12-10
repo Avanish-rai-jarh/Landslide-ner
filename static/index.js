@@ -1452,21 +1452,39 @@ async function predict(
             "Fetching live rainfall data..."
         );
 
-        const weather =
-            await getBrowserRainfall(
+        let weather = null;
+
+        try {
+
+            weather = await getBrowserRainfall(
                 lat,
                 lon
             );
 
+        } catch (weatherError) {
+
+            // Do not cancel the whole prediction when the
+            // browser weather provider returns incomplete data.
+            // Flask has its own validated Open-Meteo fallback.
+            console.warn(
+                "Browser rainfall unavailable; requesting server-side weather fallback:",
+                weatherError
+            );
+
+        }
+
         // ----------------------------------------------------
-        // SEND EVERYTHING TO FLASK
+        // SEND PREDICTION TO FLASK
         // ----------------------------------------------------
 
         setStatus(
-            weather.mode ===
-            "browser-cache"
-                ? "Using cached rainfall data. Running AI analysis..."
-                : "Live rainfall received. Running AI analysis..."
+            weather
+                ? (
+                    weather.mode === "browser-cache"
+                        ? "Using cached rainfall data. Running AI analysis..."
+                        : "Live rainfall received. Running AI analysis..."
+                )
+                : "Browser weather unavailable. Trying server weather fallback..."
         );
 
         const controller =
@@ -1507,30 +1525,20 @@ async function predict(
                                 state:
                                     detectedState,
 
-                                weather: {
-
-                                    rainfall_24h:
-                                        weather.rainfall_24h,
-
-                                    rainfall_3day:
-                                        weather.rainfall_3day,
-
-                                    rainfall_7day:
-                                        weather.rainfall_7day,
-
-                                    current_rain:
-                                        weather.current_rain,
-
-                                    current_precipitation:
-                                        weather.current_precipitation,
-
-                                    source:
-                                        weather.source,
-
-                                    mode:
-                                        weather.mode
-
-                                }
+                                // When browser weather is unavailable,
+                                // omit this field so Flask can use its
+                                // existing server-side weather fallback.
+                                weather: weather
+                                    ? {
+                                        rainfall_24h: weather.rainfall_24h,
+                                        rainfall_3day: weather.rainfall_3day,
+                                        rainfall_7day: weather.rainfall_7day,
+                                        current_rain: weather.current_rain,
+                                        current_precipitation: weather.current_precipitation,
+                                        source: weather.source,
+                                        mode: weather.mode
+                                    }
+                                    : undefined
 
                             }),
 
