@@ -2967,22 +2967,24 @@ def susceptibility_samples():
 
 @app.route("/translate-page", methods=["POST"])
 def translate_page():
-    """Translate page text in bounded batches to avoid upstream request bursts."""
+    """Translate the complete page in one official Google Cloud batch request."""
+    import html
+    import os
+
     payload = request.get_json(silent=True) or {}
     language = str(payload.get("language", "")).strip()
     texts = payload.get("texts")
 
     if language not in TRANSLATION_LANGUAGES:
         return jsonify({"error": "This language is not supported."}), 400
-    if not isinstance(texts, list) or len(texts) > 80:
-        return jsonify({"error": "Invalid translation batch."}), 400
-    if any(not isinstance(item, str) or len(item) > 700 for item in texts):
+    if not isinstance(texts, list) or not texts or len(texts) > 128:
+        return jsonify({"error": "A translation request must contain 1 to 128 text items."}), 400
+    if any(not isinstance(item, str) or len(item) > 5000 for item in texts):
         return jsonify({"error": "Invalid text in translation batch."}), 400
-    if sum(len(item) for item in texts) > 16000:
+    if sum(len(item) for item in texts) > 30000:
         return jsonify({"error": "Translation batch is too large."}), 413
 
-    # Return cached translations immediately and group the remaining strings
-    # into a small number of upstream requests instead of one request per node.
+    # Reuse cached values and send only uncached strings to Google.
     translated = [None] * len(texts)
     pending = []
     for index, item in enumerate(texts):
@@ -2996,92 +2998,54 @@ def translate_page():
         else:
             pending.append((index, source))
 
-    groups = []
-    current = []
-    current_size = 0
-    for item in pending:
-        size = len(item[1])
-        if current and (len(current) >= 8 or current_size + size > 2800):
-            groups.append(current)
-            current = []
-            current_size = 0
-        current.append(item)
-        current_size += size
-    if current:
-        groups.append(current)
+    if pending:
+        api_key = os.environ.get("GOOGLE_TRANSLATE_API_KEY", "").strip()
+        if not api_key:
+            return jsonify({
+                "error": "Page translation is not configured. Add GOOGLE_TRANSLATE_API_KEY to the hosting environment."
+            }), 503
 
-    import re
-    import random
-    for group in groups:
-        # Distinct separators let one upstream translation request carry
-        # several independent DOM strings. If a provider alters separators,
-        # preserve the originals rather than applying misaligned translations.
-        separators = [f"LGSEP{index:04d}TOKEN" for index in range(len(group) - 1)]
-        combined_parts = []
-        for index, (_, source) in enumerate(group):
-            combined_parts.append(source)
-            if index < len(separators):
-                combined_parts.append(separators[index])
-        combined = "\n".join(combined_parts)
+        try:
+            response = requests.post(
+                "https://translation.googleapis.com/language/translate/v2",
+                params={"key": api_key},
+                json={
+                    "q": [source for _, source in pending],
+                    "source": "en",
+                    "target": language,
+                    "format": "text"
+                },
+                timeout=20
+            )
+            response.raise_for_status()
+            items = response.json().get("data", {}).get("translations", [])
+            if len(items) != len(pending):
+                raise RuntimeError("Google returned an incomplete translation batch.")
 
-        result_text = None
-        for attempt in range(3):
-            try:
-                response = requests.get(
-                    "https://translate.googleapis.com/translate_a/single",
-                    params={
-                        "client": "gtx", "sl": "en", "tl": language,
-                        "dt": "t", "q": combined
-                    },
-                    headers={"User-Agent": "Mozilla/5.0"},
-                    timeout=15
-                )
-                if response.status_code == 429:
-                    time.sleep((1.5 * (2 ** attempt)) + random.uniform(0.1, 0.5))
-                    continue
-                response.raise_for_status()
-                data = response.json()
-                result_text = "".join(
-                    part[0] for part in (data[0] or [])
-                    if isinstance(part, list) and part and isinstance(part[0], str)
-                )
-                break
-            except Exception as exc:
-                if attempt == 2:
-                    print("PAGE TRANSLATION BATCH ERROR:", language, repr(exc))
-                else:
-                    time.sleep((1.0 * (2 ** attempt)) + random.uniform(0.1, 0.5))
+            for (index, source), item in zip(pending, items):
+                value = html.unescape(str(item.get("translatedText", "")).strip())
+                if not value:
+                    value = texts[index]
+                translated[index] = value
+                if value != texts[index] and len(TRANSLATION_CACHE) < 12000:
+                    TRANSLATION_CACHE[(language, source)] = value
 
-        if result_text is None:
-            for index, source in group:
-                translated[index] = texts[index]
-            continue
+        except requests.HTTPError as exc:
+            status_code = exc.response.status_code if exc.response is not None else 502
+            print("OFFICIAL PAGE TRANSLATION ERROR:", language, status_code, str(exc))
+            if status_code in (400, 403):
+                return jsonify({
+                    "error": "Google Translation rejected the language or API key. Check the enabled API, key restrictions, billing, and supported language code."
+                }), 502
+            return jsonify({"error": "Google Translation is temporarily unavailable. Please try again."}), 502
+        except Exception as exc:
+            print("OFFICIAL PAGE TRANSLATION ERROR:", language, repr(exc))
+            return jsonify({"error": "Page translation is temporarily unavailable. Please try again."}), 502
 
-        pieces = re.split(r"LGSEP\\d{4}TOKEN", result_text)
-        if len(pieces) != len(group):
-            # A changed delimiter must never shift translations onto the wrong
-            # controls or labels. Leave this batch in its source language.
-            for index, source in group:
-                translated[index] = texts[index]
-            continue
-
-        for (index, source), value in zip(group, pieces):
-            value = value.strip()
-            if not value:
-                value = texts[index]
-            translated[index] = value
-            if value != texts[index] and len(TRANSLATION_CACHE) < 12000:
-                TRANSLATION_CACHE[(language, source)] = value
-        # Keep the public endpoint below burst limits even on large pages.
-        time.sleep(0.35)
-
-    failed = sum(
-        1 for original, result in zip(texts, translated)
-        if original.strip() and (result is None or result.strip() == original.strip())
-    )
     return jsonify({
         "translations": [value if value is not None else texts[index] for index, value in enumerate(translated)],
-        "failed": failed
+        "failed": sum(1 for original, result in zip(texts, translated)
+                      if original.strip() and (result is None or result.strip() == original.strip()))
     })
 
 
