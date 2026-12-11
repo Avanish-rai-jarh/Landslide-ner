@@ -16,6 +16,7 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
 TRANSLATION_CACHE = {}
+TRANSLATION_CACHE_MAX_ENTRIES = 4000
 TRANSLATION_LANGUAGES = {"hi", "as", "brx", "njz", "mni-Mtei", "kha", "grt", "lus", "njo", "ne", "lep", "trp", "bn"}
 
 
@@ -212,7 +213,7 @@ HTTP.headers.update({
 
 
 WEATHER_CACHE = {}
-
+WEATHER_CACHE_MAX_ENTRIES = 512
 WEATHER_CACHE_TTL = 300
 
 
@@ -1157,14 +1158,12 @@ def get_live_rainfall(
             )
 
 
+            if key not in WEATHER_CACHE and len(WEATHER_CACHE) >= WEATHER_CACHE_MAX_ENTRIES:
+                WEATHER_CACHE.pop(next(iter(WEATHER_CACHE)))
+
             WEATHER_CACHE[key] = {
-
-                "time":
-                    time.time(),
-
-                "data":
-                    result
-
+                "time": time.time(),
+                "data": result
             }
 
 
@@ -1821,8 +1820,16 @@ def health():
         None
     )
 
+    ready = (
+        model is not None
+        and environment_data is not None
+        and not environment_data.empty
+        and bool(STATE_BOUNDARY_GEOMETRIES)
+        and bool(india_geojson)
+    )
+
     return jsonify({
-        "status": "ok",
+        "status": "ok" if ready else "not_ready",
         "model_loaded": model is not None,
         "model": (
             type(model).__name__
@@ -1840,8 +1847,10 @@ def health():
             else FEATURES
         ),
         "threshold": MODEL_THRESHOLD,
+        "environment_rows": len(environment_data) if environment_data is not None else 0,
+        "state_boundary_count": len(STATE_BOUNDARY_GEOMETRIES),
         "supported_states": sorted(SUPPORTED_STATES)
-    })
+    }), (200 if ready else 503)
 
 
 # ============================================================
@@ -3046,8 +3055,10 @@ def translate_page():
                 try:
                     value = future.result()
                     translated[index] = value
-                    if len(TRANSLATION_CACHE) < 12000:
-                        TRANSLATION_CACHE[(language, source)] = value
+                    cache_key = (language, source)
+                    if cache_key not in TRANSLATION_CACHE and len(TRANSLATION_CACHE) >= TRANSLATION_CACHE_MAX_ENTRIES:
+                        TRANSLATION_CACHE.pop(next(iter(TRANSLATION_CACHE)))
+                    TRANSLATION_CACHE[cache_key] = value
                 except Exception as exc:
                     print("FREE PAGE TRANSLATION ITEM FAILED:", language, repr(exc))
                     translated[index] = texts[index]
