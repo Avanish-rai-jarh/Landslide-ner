@@ -63,7 +63,7 @@
         <link
             rel="stylesheet"
             href="{{ url_for('static', filename='index.css') }}?v=8">
-            <link rel="stylesheet" href="{{ url_for('static', filename='nav.css') }}?v=12">
+            <link rel="stylesheet" href="{{ url_for('static', filename='nav.css') }}?v=13">
 
     
     <script type="application/ld+json">
@@ -99,6 +99,8 @@
             <!-- Desktop navigation -->
             <div class="nav-links" id="navLinks">
 <div class="mobile-nav-heading"><button type="button" class="nav-close-btn" id="navCloseBtn" aria-label="Close navigation menu">✕</button></div>
+                <span class="live nav-live-status">● AI MONITORING</span>
+                <button id="about" type="button">How it works</button>
                 <a href="/" class="active" aria-current="page">Dashboard</a>
                 <a href="/early-warning">Early Warning</a>
                 <a href="/sources">Data Sources</a>
@@ -108,17 +110,7 @@
                 <a href="https://github.com/Avanish-rai-jarh/Landslide-ner" class="nav-action nav-github" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
 </div>
 
-            <div class="nav-right">
-
-                <span class="live">
-                    ● AI MONITORING
-                </span>
-
-                <button id="about">
-                    How it works
-                </button>
-
-            </div>
+            <div class="nav-right"></div>
 
             <!-- Mobile menu button -->
             <button type="button" class="menu-btn" id="menuBtn" aria-label="Open navigation menu" aria-expanded="false">
@@ -867,7 +859,7 @@
         </script>
 
             <script
-                src="{{ url_for('static', filename='nav.js') }}?v=4"></script>
+                src="{{ url_for('static', filename='nav.js') }}?v=5"></script>
     <script src="{{ url_for('static', filename='index.js') }}?v=7">
         </script>
 
