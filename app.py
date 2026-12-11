@@ -2967,9 +2967,9 @@ def susceptibility_samples():
 
 @app.route("/translate-page", methods=["POST"])
 def translate_page():
-    """Translate page text through Google's public translation endpoint."""
+    """Translate page text in bounded batches to avoid upstream request bursts."""
     payload = request.get_json(silent=True) or {}
-    language = str(payload.get("language", "")).strip().lower()
+    language = str(payload.get("language", "")).strip()
     texts = payload.get("texts")
 
     if language not in TRANSLATION_LANGUAGES:
@@ -2981,41 +2981,108 @@ def translate_page():
     if sum(len(item) for item in texts) > 16000:
         return jsonify({"error": "Translation batch is too large."}), 413
 
-    def translate_one(item):
+    # Return cached translations immediately and group the remaining strings
+    # into a small number of upstream requests instead of one request per node.
+    translated = [None] * len(texts)
+    pending = []
+    for index, item in enumerate(texts):
         source = item.strip()
         if not source:
-            return item
-        key = (language, source)
-        cached = TRANSLATION_CACHE.get(key)
+            translated[index] = item
+            continue
+        cached = TRANSLATION_CACHE.get((language, source))
         if cached is not None:
-            return cached
-        try:
-            response = requests.get(
-                "https://translate.googleapis.com/translate_a/single",
-                params={"client": "gtx", "sl": "en", "tl": language, "dt": "t", "q": source},
-                timeout=8
-            )
-            response.raise_for_status()
-            data = response.json()
-            translated = "".join(
-                part[0] for part in (data[0] or [])
-                if isinstance(part, list) and part and isinstance(part[0], str)
-            )
-            if not translated:
-                return item
-            if len(TRANSLATION_CACHE) > 4000:
-                TRANSLATION_CACHE.clear()
-            TRANSLATION_CACHE[key] = translated
-            return translated
-        except Exception as exc:
-            print("PAGE TRANSLATION ERROR:", language, repr(exc))
-            return item
+            translated[index] = cached
+        else:
+            pending.append((index, source))
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        translated = list(pool.map(translate_one, texts))
+    groups = []
+    current = []
+    current_size = 0
+    for item in pending:
+        size = len(item[1])
+        if current and (len(current) >= 8 or current_size + size > 2800):
+            groups.append(current)
+            current = []
+            current_size = 0
+        current.append(item)
+        current_size += size
+    if current:
+        groups.append(current)
 
-    failed = sum(1 for original, result in zip(texts, translated) if original.strip() and original.strip() == result.strip())
-    return jsonify({"translations": translated, "failed": failed})
+    import re
+    import random
+    for group in groups:
+        # Distinct separators let one upstream translation request carry
+        # several independent DOM strings. If a provider alters separators,
+        # preserve the originals rather than applying misaligned translations.
+        separators = [f"LGSEP{index:04d}TOKEN" for index in range(len(group) - 1)]
+        combined_parts = []
+        for index, (_, source) in enumerate(group):
+            combined_parts.append(source)
+            if index < len(separators):
+                combined_parts.append(separators[index])
+        combined = "\n".join(combined_parts)
+
+        result_text = None
+        for attempt in range(3):
+            try:
+                response = requests.get(
+                    "https://translate.googleapis.com/translate_a/single",
+                    params={
+                        "client": "gtx", "sl": "en", "tl": language,
+                        "dt": "t", "q": combined
+                    },
+                    headers={"User-Agent": "Mozilla/5.0"},
+                    timeout=15
+                )
+                if response.status_code == 429:
+                    time.sleep((1.5 * (2 ** attempt)) + random.uniform(0.1, 0.5))
+                    continue
+                response.raise_for_status()
+                data = response.json()
+                result_text = "".join(
+                    part[0] for part in (data[0] or [])
+                    if isinstance(part, list) and part and isinstance(part[0], str)
+                )
+                break
+            except Exception as exc:
+                if attempt == 2:
+                    print("PAGE TRANSLATION BATCH ERROR:", language, repr(exc))
+                else:
+                    time.sleep((1.0 * (2 ** attempt)) + random.uniform(0.1, 0.5))
+
+        if result_text is None:
+            for index, source in group:
+                translated[index] = texts[index]
+            continue
+
+        pieces = re.split(r"LGSEP\\d{4}TOKEN", result_text)
+        if len(pieces) != len(group):
+            # A changed delimiter must never shift translations onto the wrong
+            # controls or labels. Leave this batch in its source language.
+            for index, source in group:
+                translated[index] = texts[index]
+            continue
+
+        for (index, source), value in zip(group, pieces):
+            value = value.strip()
+            if not value:
+                value = texts[index]
+            translated[index] = value
+            if value != texts[index] and len(TRANSLATION_CACHE) < 12000:
+                TRANSLATION_CACHE[(language, source)] = value
+        # Keep the public endpoint below burst limits even on large pages.
+        time.sleep(0.35)
+
+    failed = sum(
+        1 for original, result in zip(texts, translated)
+        if original.strip() and (result is None or result.strip() == original.strip())
+    )
+    return jsonify({
+        "translations": [value if value is not None else texts[index] for index, value in enumerate(translated)],
+        "failed": failed
+    })
 
 
 # FEEDBACK & CONTRIBUTIONS
