@@ -229,7 +229,7 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
 
 
 /* Shared language selector — visible on desktop and inside the mobile drawer. */
-.lg-language-select{max-width:150px!important;min-width:112px!important;height:38px!important;padding:7px 26px 7px 10px!important;border:1px solid rgba(82,231,246,.34)!important;border-radius:10px!important;background:#0b2638!important;color:#eafaff!important;font:600 12px/1.2 inherit!important;cursor:pointer!important;color-scheme:dark}
+.lg-language-select{max-width:150px!important;min-width:112px!important;height:38px!important;padding:7px 26px 7px 10px!important;border:1px solid rgba(82,231,246,.34)!important;border-radius:10px!important;background:#0b2638!important;color:#eafaff!important;font-family:inherit!important;font-size:12px!important;font-weight:600!important;line-height:1.2!important;cursor:pointer!important;color-scheme:dark}
 .lg-language-select:focus{outline:2px solid #52e7f4!important;outline-offset:2px!important}
 .lg-language-mobile{display:none!important}
 @media(max-width:768px){.lg-language-desktop{display:none!important}.lg-language-mobile{display:block!important;max-width:100%!important;width:100%!important;margin:10px 0 4px!important;height:44px!important}.mobile-nav-heading{align-items:center!important}}
