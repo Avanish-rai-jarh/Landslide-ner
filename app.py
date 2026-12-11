@@ -98,6 +98,7 @@ BASE = Path(__file__).resolve().parent
 
 MODEL_PATH = BASE / "models" / "landslide_model_dynamic.pkl"
 DATASET_PATH = BASE / "data" / "ner_dataset.csv"
+DYNAMIC_DATASET_PATH = BASE / "data" / "ner_dataset_dynamic.csv"
 GEOJSON_PATH = BASE / "data" / "india_states.geojson"
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
@@ -210,6 +211,8 @@ WEATHER_CACHE_TTL = 300
 # Dashboard overview refreshes independently of single-location predictions.
 LIVE_RISK_LOCATIONS_CACHE_TTL = 15 * 60
 LIVE_RISK_LOCATIONS_CACHE = {"time": 0, "data": None}
+SUSCEPTIBILITY_SAMPLES_CACHE = {"time": 0, "data": None}
+SUSCEPTIBILITY_SAMPLES_CACHE_TTL = 6 * 60 * 60
 
 WEATHER_RETRY_COUNT = 2
 
@@ -2892,6 +2895,98 @@ def live_risk_locations():
         return jsonify({
             "locations": [],
             "error": "Live overview is temporarily unavailable. Please retry later."
+        }), 503
+
+
+
+# ============================================================
+# HISTORICAL MODEL-SCORE OVERLAY
+# ============================================================
+
+@app.route("/susceptibility-samples", methods=["GET"])
+def susceptibility_samples():
+    """
+    Return Random Forest scores for the project's historical dynamic
+    dataset rows. These are sample locations under their recorded
+    rainfall conditions, not a live forecast or a continuous regional map.
+    """
+    now = time.time()
+    cached = SUSCEPTIBILITY_SAMPLES_CACHE.get("data")
+    if cached and now - SUSCEPTIBILITY_SAMPLES_CACHE.get("time", 0) < SUSCEPTIBILITY_SAMPLES_CACHE_TTL:
+        return jsonify(cached)
+
+    if model is None or not DYNAMIC_DATASET_PATH.exists():
+        return jsonify({"type": "FeatureCollection", "features": [], "error": "Historical model samples are unavailable."}), 503
+
+    try:
+        sample_data = pd.read_csv(DYNAMIC_DATASET_PATH)
+        required = ["latitude", "longitude"] + FEATURES
+        missing = [column for column in required if column not in sample_data.columns]
+        if missing:
+            raise ValueError("Historical dataset is missing required model features: " + ", ".join(missing))
+
+        for column in required:
+            sample_data[column] = pd.to_numeric(sample_data[column], errors="coerce")
+        sample_data = sample_data.dropna(subset=required).copy()
+        sample_data = sample_data[
+            sample_data["latitude"].between(20.0, 30.0)
+            & sample_data["longitude"].between(85.0, 98.0)
+        ]
+
+        if sample_data.empty:
+            raise ValueError("No usable Northeast India historical samples were found.")
+
+        probabilities = model.predict_proba(sample_data[FEATURES])
+        classes = list(getattr(model, "classes_", []))
+        positive_index = classes.index(1) if 1 in classes else 1
+        if probabilities.shape[1] <= positive_index:
+            raise RuntimeError("The model does not expose a positive-class probability.")
+
+        risks = np.clip(probabilities[:, positive_index] * 100.0, 0.0, 100.0)
+        features = []
+        for row, risk in zip(sample_data.itertuples(index=False), risks):
+            supported, state = is_supported_location(row.latitude, row.longitude)
+            if not supported:
+                continue
+            risk_value = round(float(risk), 1)
+            level, css_level, _summary = risk_info(risk_value)
+            features.append({
+                "type": "Feature",
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [float(row.longitude), float(row.latitude)]
+                },
+                "properties": {
+                    "risk": risk_value,
+                    "level": level,
+                    "css_level": css_level,
+                    "state": state,
+                    "rainfall_24h": round(float(row.rainfall_24h), 1),
+                    "rainfall_3day": round(float(row.rainfall_3day), 1),
+                    "rainfall_7day": round(float(row.rainfall_7day), 1),
+                    "event_date": str(getattr(row, "event_date", "Historical sample"))
+                }
+            })
+
+        result = {
+            "type": "FeatureCollection",
+            "features": features,
+            "sample_count": len(features),
+            "source": "ner_dataset_dynamic.csv + LandslideGuard Random Forest",
+            "note": "Historical model scores using recorded sample rainfall; not live conditions, a continuous susceptibility surface, confirmed landslides, or official warnings."
+        }
+        SUSCEPTIBILITY_SAMPLES_CACHE["time"] = time.time()
+        SUSCEPTIBILITY_SAMPLES_CACHE["data"] = result
+        return jsonify(result)
+
+    except Exception as exc:
+        print("SUSCEPTIBILITY SAMPLE OVERLAY ERROR:", repr(exc))
+        if cached:
+            return jsonify(cached), 200
+        return jsonify({
+            "type": "FeatureCollection",
+            "features": [],
+            "error": "Historical model overlay is temporarily unavailable."
         }), 503
 
 
