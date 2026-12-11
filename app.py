@@ -2776,6 +2776,19 @@ def reverse_location_name(lat, lon, fallback_state):
         district = str(district or "").strip()
         state = str(state or fallback_state or "").strip()
         postcode = str(postcode or "").strip()
+
+        # Some reverse-geocoders put the country (for example, "India")
+        # in the first administrative slot. Never display a country or the
+        # state itself as the district; leave it blank so fallbacks can enrich it.
+        non_district_values = {
+            "india", "ind", "in", "assam", "arunachal pradesh",
+            "manipur", "meghalaya", "mizoram", "nagaland",
+            "sikkim", "tripura"
+        }
+        if district.casefold() in non_district_values or (
+            state and district.casefold() == state.casefold()
+        ):
+            district = ""
         parts = []
         for value in (settlement, area, district, state):
             if value and value not in parts:
@@ -2821,9 +2834,16 @@ def reverse_location_name(lat, lon, fallback_state):
                 result = normalize(
                     settlement=payload.get("locality") or payload.get("city"),
                     area=payload.get("locality") if payload.get("city") and payload.get("locality") != payload.get("city") else "",
-                    district=payload.get("localityInfo", {}).get("administrative", [{}])[0].get("name", "")
-                        if isinstance(payload.get("localityInfo", {}).get("administrative"), list)
-                        and payload.get("localityInfo", {}).get("administrative") else "",
+                    district=next((
+                        item.get("name", "")
+                        for item in reversed(payload.get("localityInfo", {}).get("administrative", []))
+                        if isinstance(item, dict)
+                        and item.get("name")
+                        and str(item.get("name")).strip().casefold() not in {
+                            "india", "ind", "in",
+                            str(payload.get("principalSubdivision") or fallback_state or "").strip().casefold()
+                        }
+                    ), "") if isinstance(payload.get("localityInfo", {}).get("administrative"), list) else "",
                     state=payload.get("principalSubdivision") or fallback_state,
                     postcode=payload.get("postcode")
                 )
