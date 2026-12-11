@@ -253,3 +253,18 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
   .nav>.nav-links{gap:5px!important}
   .nav-links>a,.nav-links>a.nav-action{font-size:10px!important;padding-left:8px!important;padding-right:8px!important}
 }
+
+
+/* Prevent desktop navbar items from collapsing at intermediate widths. */
+@media (min-width:769px) and (max-width:1250px){
+  .nav{display:flex!important;flex-wrap:wrap!important;align-items:center!important;row-gap:8px!important}
+  .nav>.brand{order:1!important;flex:0 0 auto!important}
+  .nav>.nav-right{order:2!important;display:flex!important;flex:0 0 auto!important;margin-left:auto!important;min-width:max-content!important}
+  .nav>.nav-links{order:3!important;display:flex!important;flex:1 1 100%!important;min-width:0!important;max-width:100%!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important}
+  .nav-links>a,.nav-links>a.nav-action{flex:0 0 auto!important;min-width:max-content!important;white-space:nowrap!important}
+  .nav-right .live,.nav-right .lg-language-select{flex:0 0 auto!important;white-space:nowrap!important}
+}
+@media(min-width:769px) and (max-width:900px){
+  .nav>.nav-links{gap:5px!important}
+  .nav-links>a,.nav-links>a.nav-action{font-size:10px!important;padding-left:8px!important;padding-right:8px!important}
+}
