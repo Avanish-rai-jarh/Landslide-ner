@@ -2765,7 +2765,9 @@ def reverse_location_name(lat, lon, fallback_state):
     global NOMINATIM_LAST_REQUEST
     cache_key = (round(float(lat), 3), round(float(lon), 3))
     cached = LOCATION_NAME_CACHE.get(cache_key)
-    if cached:
+    # A locality-only cache entry is incomplete: retry postcode enrichment.
+    result = dict(cached) if cached else None
+    if cached and cached.get("postcode"):
         return cached
 
     def normalize(settlement="", area="", district="", state="", postcode="", display_name=""):
@@ -2793,13 +2795,15 @@ def reverse_location_name(lat, lon, fallback_state):
     result = None
     with LOCATION_GEOCODE_LOCK:
         cached = LOCATION_NAME_CACHE.get(cache_key)
-        if cached:
+        if cached and cached.get("postcode"):
             return cached
+        if cached and result is None:
+            result = dict(cached)
 
         # Preferred provider: BigDataCloud's server-side reverse-geocoding API.
         # The API key belongs in Render Environment, never in source control.
         api_key = os.getenv("BIGDATACLOUD_API_KEY", "").strip()
-        if api_key:
+        if api_key and result is None:
             try:
                 response = HTTP.get(
                     "https://api-bdc.net/data/reverse-geocode",
@@ -2829,7 +2833,7 @@ def reverse_location_name(lat, lon, fallback_state):
                 print("BIGDATACLOUD REVERSE GEOCODING FAILED:", repr(provider_error))
 
         # OSM Nominatim fallback. Respect its public-service rate limit.
-        if result is None:
+        if result is None or not result.get("postcode"):
             try:
                 wait_for_slot = 1.05 - (time.time() - NOMINATIM_LAST_REQUEST)
                 if wait_for_slot > 0:
@@ -2850,7 +2854,7 @@ def reverse_location_name(lat, lon, fallback_state):
                 response.raise_for_status()
                 payload = response.json()
                 address = payload.get("address", {})
-                result = normalize(
+                osm_result = normalize(
                     settlement=(
                         address.get("village") or address.get("town") or address.get("city")
                         or address.get("hamlet") or address.get("locality")
@@ -2868,13 +2872,22 @@ def reverse_location_name(lat, lon, fallback_state):
                     postcode=address.get("postcode"),
                     display_name=payload.get("display_name", "")
                 )
-                if not has_locality(result):
-                    result = None
+                if result:
+                    # Preserve BigDataCloud's locality; fill only missing fields.
+                    if not result.get("postcode"):
+                        result["postcode"] = osm_result.get("postcode", "")
+                    for field in ("settlement", "area", "district"):
+                        if not result.get(field):
+                            result[field] = osm_result.get(field, "")
+                    if not result.get("name") or result["name"].startswith("Near "):
+                        result["name"] = osm_result.get("name", result.get("name", ""))
+                elif has_locality(osm_result):
+                    result = osm_result
             except Exception as provider_error:
                 print("NOMINATIM REVERSE GEOCODING FAILED:", repr(provider_error))
 
         # Photon fallback. Its properties differ from Nominatim's address schema.
-        if result is None:
+        if result is None or not result.get("postcode"):
             try:
                 response = HTTP.get(
                     "https://photon.komoot.io/reverse/",
@@ -2886,7 +2899,7 @@ def reverse_location_name(lat, lon, fallback_state):
                 features = response.json().get("features", [])
                 if features:
                     props = features[0].get("properties", {})
-                    result = normalize(
+                    photon_result = normalize(
                         settlement=(
                             props.get("locality") or props.get("village") or props.get("town")
                             or props.get("city") or props.get("hamlet") or props.get("name")
@@ -2897,8 +2910,16 @@ def reverse_location_name(lat, lon, fallback_state):
                         postcode=props.get("postcode"),
                         display_name=props.get("name", "")
                     )
-                    if not has_locality(result):
-                        result = None
+                    if result:
+                        if not result.get("postcode"):
+                            result["postcode"] = photon_result.get("postcode", "")
+                        for field in ("settlement", "area", "district"):
+                            if not result.get(field):
+                                result[field] = photon_result.get(field, "")
+                        if (not result.get("name") or result["name"].startswith("Near ")) and has_locality(photon_result):
+                            result["name"] = photon_result.get("name", result.get("name", ""))
+                    elif has_locality(photon_result):
+                        result = photon_result
             except Exception as provider_error:
                 print("PHOTON REVERSE GEOCODING FAILED:", repr(provider_error))
 
