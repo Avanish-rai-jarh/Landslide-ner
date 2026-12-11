@@ -44,6 +44,14 @@ const streetMapLayer = L.tileLayer(
     }
 );
 
+const topographicMapLayer = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+    {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri — Sources: Esri, HERE, Garmin, USGS, Intermap, INCREMENT P, NRCan, METI, and the GIS User Community"
+    }
+);
+
 // Terrain relief and contour lines are supplied by OpenTopoMap.
 baseMapLayer.on("tileload", event => {
     if (event.tile) {
@@ -53,6 +61,11 @@ baseMapLayer.on("tileload", event => {
 streetMapLayer.on("tileload", event => {
     if (event.tile) {
         event.tile.alt = "OpenStreetMap street map tile showing geographic features in Northeast India";
+    }
+});
+topographicMapLayer.on("tileload", event => {
+    if (event.tile) {
+        event.tile.alt = "Esri topographic map showing terrain, roads, water and place names in Northeast India";
     }
 });
 
@@ -1941,7 +1954,7 @@ async function refreshLiveRiskLocations() {
             const rainfall = document.createElement("div");
             rainfall.textContent = `Rainfall: 24h ${Number(location.rainfall_24h).toFixed(1)} mm · 3d ${Number(location.rainfall_3day).toFixed(1)} mm · 7d ${Number(location.rainfall_7day).toFixed(1)} mm`;
             const note = document.createElement("small");
-            note.textContent = "Model-estimated susceptibility, not a confirmed landslide or official warning.";
+            note.textContent = "Current rainfall-based model estimate at a fixed reference site; not a confirmed landslide or official warning.";
             note.style.display = "block";
             note.style.marginTop = "6px";
             popup.append(heading, details, rainfall, note);
@@ -2404,13 +2417,18 @@ async function loadSusceptibilitySamples() {
             const props = feature.properties || {};
             if (!Array.isArray(coords) || coords.length < 2) return;
 
+            const sampleLevel = String(props.css_level || "").toLowerCase();
+            const sampleIsHigh = sampleLevel === "high";
+            const sampleIsModerate = sampleLevel === "moderate";
+            const sampleColor = sampleIsHigh ? "#e53935" : sampleIsModerate ? "#ff9800" : riskSampleColor(sampleLevel);
             const point = L.circleMarker([coords[1], coords[0]], {
-                radius: 7,
-                color: riskSampleColor(props.css_level),
-                weight: 0.7,
-                opacity: 0.55,
-                fillColor: riskSampleColor(props.css_level),
-                fillOpacity: 0.24,
+                radius: sampleIsHigh ? 8 : 7,
+                color: sampleColor,
+                weight: sampleIsHigh || sampleIsModerate ? 2 : 1,
+                opacity: 1,
+                fillColor: sampleColor,
+                fillOpacity: 1,
+                renderer: liveRiskSvgRenderer,
                 interactive: true
             });
 
@@ -2430,11 +2448,12 @@ async function loadSusceptibilitySamples() {
         mapLayerControl = L.control.layers(
             {
                 "Terrain relief": baseMapLayer,
-                "Street map": streetMapLayer
+                "Street map": streetMapLayer,
+                "Topographic map": topographicMapLayer
             },
             {
                 "Historical model samples": susceptibilitySampleLayer,
-                "Live high/moderate locations": liveRiskLayer
+                "Current model scores (reference sites)": liveRiskLayer
             },
             { collapsed: true, position: "topright" }
         ).addTo(map);
@@ -2445,7 +2464,7 @@ async function loadSusceptibilitySamples() {
         console.warn("Historical model sample overlay unavailable:", error);
         if (!mapLayerControl) {
             mapLayerControl = L.control.layers(
-                { "Terrain relief": baseMapLayer, "Street map": streetMapLayer },
+                { "Terrain relief": baseMapLayer, "Street map": streetMapLayer, "Topographic map": topographicMapLayer },
                 { "Live high/moderate locations": liveRiskLayer },
                 { collapsed: true, position: "topright" }
             ).addTo(map);
