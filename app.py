@@ -16,7 +16,7 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
 TRANSLATION_CACHE = {}
-TRANSLATION_LANGUAGES = {"hi", "as", "brx", "njz", "mni", "kha", "grt", "lus", "njo", "ne", "lep", "trp", "bn"}
+TRANSLATION_LANGUAGES = {"hi", "as", "brx", "njz", "mni-Mtei", "kha", "grt", "lus", "njo", "ne", "lep", "trp", "bn"}
 
 
 @app.after_request
