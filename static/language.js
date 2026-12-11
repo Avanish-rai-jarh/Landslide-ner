@@ -7,7 +7,7 @@
     ["as", "অসমীয়া"],
     ["brx", "बड़ो"],
     ["njz", "Nyishi"],
-    ["mni", "মৈতৈলোন্"],
+    ["mni", "মৈতৈলোন্", "mni-Mtei"],
     ["kha", "Khasi"],
     ["grt", "Garo"],
     ["lus", "Mizo"],
@@ -29,7 +29,9 @@
   function detectLanguage() {
     const browserLanguages = navigator.languages || [navigator.language || "en"];
     for (const candidate of browserLanguages) {
-      const base = String(candidate).toLowerCase().split("-")[0];
+      const normalized = String(candidate).toLowerCase();
+      const base = normalized.split("-")[0];
+      if (base === "mni" && supported.has("mni")) return "mni";
       if (supported.has(base)) return base;
     }
     return "en";
@@ -56,7 +58,7 @@
       node.id = "lg-translation-status";
       node.setAttribute("role", "status");
       node.style.cssText = "font-size:11px;color:inherit;max-width:180px;display:block";
-      const parent = document.querySelector(".nav-right") || document.querySelector(".mobile-nav-heading");
+      const parent = document.querySelector(".lg-mobile-language-wrap") || document.querySelector(".nav-right") || document.querySelector(".lg-feedback-language");
       if (parent) parent.appendChild(node);
     }
     if (node) node.textContent = message;
@@ -115,7 +117,7 @@
       const response = await fetch("/translate-page", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ language, texts: batch })
+        body: JSON.stringify({ language: (languages.find(item => item[0] === language) || [language, language, language])[2] || language, texts: batch })
       });
       if (!response.ok) throw new Error("Translation service returned " + response.status);
       const data = await response.json();
@@ -194,7 +196,7 @@
   }
 
   function init() {
-    const desktop = document.querySelector(".nav-right") || document.querySelector(".feedback-nav");
+    const desktop = document.querySelector(".nav-right") || document.querySelector(".lg-feedback-language");
     if (desktop && !desktop.querySelector(".lg-language-select")) {
       desktop.appendChild(makeSelect("lg-language-desktop"));
     }
