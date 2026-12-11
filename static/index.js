@@ -2434,8 +2434,7 @@ async function loadSusceptibilitySamples() {
             },
             {
                 "Historical model samples": susceptibilitySampleLayer,
-                "Live high/moderate locations": liveRiskLayer,
-                "NER state boundaries": regionLayer
+                "Live high/moderate locations": liveRiskLayer
             },
             { collapsed: true, position: "topright" }
         ).addTo(map);
