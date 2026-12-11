@@ -1059,6 +1059,33 @@ main {
 }
 
 
+/* Center the map heading and its location instruction on every screen. */
+.map-card .top {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 14px;
+}
+
+.map-card .top > div {
+    width: 100%;
+    text-align: center;
+}
+
+.map-card .top small,
+.map-card .top h2 {
+    display: block;
+    text-align: center;
+}
+
+.map-card .top label {
+    align-self: center;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+}
+
 /* ============================================================
    MAP
    ============================================================ */
