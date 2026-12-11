@@ -4287,3 +4287,65 @@ textarea {
   .live-risk-signal-moderate,
   .live-risk-signal-high { animation: none !important; }
 }
+
+
+/* Teardrop live-risk pins with distinct level colours and soft luminous halos. */
+.live-risk-drop-wrap {
+  background: transparent !important;
+  border: 0 !important;
+  overflow: visible !important;
+}
+.live-risk-drop {
+  position: relative;
+  display: block;
+  width: var(--drop-size);
+  height: calc(var(--drop-size) + 9px);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--drop-color) 85%, transparent))
+          drop-shadow(0 0 11px color-mix(in srgb, var(--drop-color) 48%, transparent));
+  transform-origin: 50% 85%;
+}
+.live-risk-drop svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.live-risk-drop-shape {
+  fill: var(--drop-color);
+  stroke: #f2fbff;
+  stroke-width: 2.2;
+}
+.live-risk-drop-highlight {
+  fill: none;
+  stroke: rgba(255,255,255,.8);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.live-risk-drop-core {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  left: 50%;
+  top: 57%;
+  border-radius: 50%;
+  background: rgba(255,255,255,.95);
+  transform: translate(-50%,-50%);
+  box-shadow: 0 0 5px rgba(255,255,255,.8);
+}
+.live-risk-drop-moderate .live-risk-drop,
+.live-risk-drop-high .live-risk-drop {
+  filter: drop-shadow(0 0 6px var(--drop-color))
+          drop-shadow(0 0 13px color-mix(in srgb, var(--drop-color) 55%, transparent));
+}
+.leaflet-popup-content .live-risk-popup {
+  line-height: 1.45;
+  min-width: 190px;
+}
+.leaflet-popup-content .live-risk-popup strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-risk-drop { transition: none !important; }
+}
