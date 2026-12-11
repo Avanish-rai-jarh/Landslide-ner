@@ -728,31 +728,39 @@ function getStateFromPoint(lat, lon) {
 // PREDICTION LOADER
 // ============================================================
 
+let predictionLoaderScrollY = 0;
+let predictionLoaderOpen = false;
+
 function showPredictionLoader() {
+    const loader = document.getElementById("prediction-loader");
+    if (!loader) return;
 
-    const loader =
-        document.getElementById(
-            "prediction-loader"
-        );
-
-    if (loader) {
-        loader.classList.add("active");
+    if (!predictionLoaderOpen) {
+        predictionLoaderScrollY = window.scrollY || window.pageYOffset || 0;
+        predictionLoaderOpen = true;
+        document.body.classList.add("prediction-loading");
+        document.documentElement.classList.add("prediction-loading");
+        document.body.style.top = `-${predictionLoaderScrollY}px`;
     }
 
+    loader.classList.add("active");
+    loader.setAttribute("aria-hidden", "false");
 }
 
-
 function hidePredictionLoader() {
-
-    const loader =
-        document.getElementById(
-            "prediction-loader"
-        );
-
+    const loader = document.getElementById("prediction-loader");
     if (loader) {
         loader.classList.remove("active");
+        loader.setAttribute("aria-hidden", "true");
     }
 
+    if (predictionLoaderOpen) {
+        document.body.classList.remove("prediction-loading");
+        document.documentElement.classList.remove("prediction-loading");
+        document.body.style.top = "";
+        predictionLoaderOpen = false;
+        window.scrollTo(0, predictionLoaderScrollY);
+    }
 }
 
 
