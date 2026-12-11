@@ -4259,3 +4259,11 @@ textarea {
 .leaflet-control-layers label{color:#eaf7fb!important;font-size:12px!important}
 .leaflet-control-layers-separator{border-top:1px solid rgba(160,205,220,.2)!important}
 .leaflet-control-layers-toggle{background-color:#0b2638!important;border-radius:9px!important}
+
+
+/* Leaflet map layer switcher: readable on the dark dashboard. */
+.leaflet-control-layers{color:#eaf7fb!important;background:rgba(6,20,33,.96)!important;border:1px solid rgba(32,223,242,.34)!important;border-radius:10px!important;box-shadow:0 5px 18px rgba(0,0,0,.28)!important}
+.leaflet-control-layers-expanded{padding:9px 12px!important}
+.leaflet-control-layers label{color:#eaf7fb!important;font-size:12px!important}
+.leaflet-control-layers-separator{border-top:1px solid rgba(160,205,220,.2)!important}
+.leaflet-control-layers-toggle{background-color:#0b2638!important;border-radius:9px!important}
