@@ -28,13 +28,22 @@ const map = L.map("map", {
 // OPENSTREETMAP
 // ============================================================
 
-L.tileLayer(
+const baseMapLayer = L.tileLayer(
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     {
         maxZoom: 19,
         attribution: "&copy; OpenStreetMap contributors"
     }
-).addTo(map);
+);
+
+// Give dynamically-created map tile images descriptive alternative text.
+baseMapLayer.on("tileload", event => {
+    if (event.tile) {
+        event.tile.alt = "OpenStreetMap map tile showing geographic features in Northeast India";
+    }
+});
+
+baseMapLayer.addTo(map);
 
 
 // ============================================================
