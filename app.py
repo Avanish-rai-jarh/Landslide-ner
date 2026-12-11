@@ -2945,10 +2945,9 @@ def reverse_location_name(lat, lon, fallback_state):
 @app.route("/live-risk-locations", methods=["GET"])
 def live_risk_locations():
     """
-    Score geographically distributed reference points in all eight supported
-    states using current Open-Meteo rainfall and the trained Random Forest.
-    Points are selected from real environmental dataset coordinates and remain
-    geographically stable; their model scores refresh every five minutes.
+    Build a balanced live overview: one stable reference site plus two
+    rainfall/susceptibility-ranked dynamic sites per supported state.
+    Candidate coordinates always come from the environmental dataset.
     """
     now = time.time()
     cached = LIVE_RISK_LOCATIONS_CACHE.get("data")
@@ -2961,10 +2960,20 @@ def live_risk_locations():
         return jsonify({"locations": [], "error": "Prediction service is not ready."}), 503
 
     try:
-        # Downsample the environmental grid before polygon checks, then choose
-        # three well-separated real dataset coordinates per supported state.
-        stride = max(1, int(np.ceil(len(environment_data) / 6000)))
-        grid = environment_data.iloc[::stride][["latitude", "longitude"]].dropna()
+        def distance_km(a, b):
+            lat1, lon1 = np.radians(a)
+            lat2, lon2 = np.radians(b)
+            dlat, dlon = lat2 - lat1, lon2 - lon1
+            h = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
+            return float(6371.0 * 2 * np.arcsin(np.sqrt(np.clip(h, 0, 1))))
+
+        # Candidate grid is sampled for bounded API and CPU use. A stable
+        # reference site is retained in each state; dynamic sites are selected
+        # from a wider spatially distributed candidate pool on every refresh.
+        grid = environment_data[["latitude", "longitude"] + STATIC_FEATURES].copy()
+        grid = grid.replace([np.inf, -np.inf], np.nan).dropna()
+        stride = max(1, int(np.ceil(len(grid) / 12000)))
+        grid = grid.iloc[::stride]
         points_by_state = {state: [] for state in SUPPORTED_STATES}
         for row in grid.itertuples(index=False):
             lat, lon = float(row.latitude), float(row.longitude)
@@ -2973,30 +2982,43 @@ def live_risk_locations():
                 points_by_state[state].append((lat, lon))
 
         candidates = []
+        stable_keys = set()
         for state in sorted(SUPPORTED_STATES):
             available = points_by_state.get(state, [])
             if not available:
+                print("LIVE RISK: no environmental grid points for state", state)
                 continue
-            # Start near the geographic centre, then greedily select points
-            # farthest from already selected points for spatial coverage.
-            centre_lat = sum(p[0] for p in available) / len(available)
-            centre_lon = sum(p[1] for p in available) / len(available)
-            selected = [min(available, key=lambda p: (p[0]-centre_lat)**2 + (p[1]-centre_lon)**2)]
-            while len(selected) < min(3, len(available)):
-                remaining = [p for p in available if p not in selected]
+
+            # Stable reference: point nearest the state's dataset centroid.
+            centre = (
+                sum(p[0] for p in available) / len(available),
+                sum(p[1] for p in available) / len(available)
+            )
+            stable = min(available, key=lambda p: distance_km(p, centre))
+            pool = [stable]
+            # Build a geographically spread candidate pool (not just the
+            # same three hard-coded/central locations on every refresh).
+            while len(pool) < min(8, len(available)):
+                remaining = [p for p in available if p not in pool]
                 if not remaining:
                     break
                 next_point = max(
                     remaining,
-                    key=lambda p: min((p[0]-q[0])**2 + (p[1]-q[1])**2 for q in selected)
+                    key=lambda p: min(distance_km(p, chosen) for chosen in pool)
                 )
-                selected.append(next_point)
-            for index, (lat, lon) in enumerate(selected, start=1):
+                if min(distance_km(next_point, chosen) for chosen in pool) < 8.0:
+                    break
+                pool.append(next_point)
+
+            stable_key = (state, round(stable[0], 5), round(stable[1], 5))
+            stable_keys.add(stable_key)
+            for index, (lat, lon) in enumerate(pool):
                 candidates.append({
-                    "name": f"{state} assessment site {index}",
                     "state": state,
                     "latitude": lat,
-                    "longitude": lon
+                    "longitude": lon,
+                    "site_type": "reference" if index == 0 else "dynamic_candidate",
+                    "candidate_index": index
                 })
 
         if not candidates:
@@ -3012,7 +3034,7 @@ def live_risk_locations():
             "timezone": "auto",
             "cell_selection": "land"
         }
-        response = HTTP.get(OPEN_METEO_URL, params=params, timeout=(5, 18))
+        response = HTTP.get(OPEN_METEO_URL, params=params, timeout=(5, 25))
         response.raise_for_status()
         weather_payload = response.json()
         if isinstance(weather_payload, dict):
@@ -3020,7 +3042,7 @@ def live_risk_locations():
         if not isinstance(weather_payload, list) or len(weather_payload) != len(candidates):
             raise RuntimeError("Open-Meteo returned an incomplete location batch.")
 
-        scored_locations = []
+        scored_by_state = {state: [] for state in SUPPORTED_STATES}
         for point, weather_item in zip(candidates, weather_payload):
             weather = _parse_open_meteo_response(weather_item)
             row = nearest_environment(point["latitude"], point["longitude"])
@@ -3039,8 +3061,16 @@ def live_risk_locations():
             if probabilities.shape[1] <= positive_index:
                 continue
             risk = float(np.clip(probabilities[0][positive_index] * 100.0, 0.0, 100.0))
+
+            hourly = (weather_item.get("hourly") or {}).get("rain") or []
+            hourly = np.nan_to_num(np.asarray(hourly, dtype=float), nan=0.0, posinf=0.0, neginf=0.0)
+            recent_24 = float(np.sum(hourly[-24:])) if len(hourly) >= 24 else weather["rainfall_24h"]
+            previous_24 = float(np.sum(hourly[-48:-24])) if len(hourly) >= 48 else recent_24
+            rainfall_change = recent_24 - previous_24
+            rainfall_acceleration = max(-100.0, min(100.0, rainfall_change))
+
             level, css_level, _summary = risk_info(risk)
-            scored_locations.append({
+            scored_by_state[point["state"]].append({
                 **point,
                 "risk": round(risk, 2),
                 "level": level,
@@ -3048,29 +3078,76 @@ def live_risk_locations():
                 "rainfall_24h": weather["rainfall_24h"],
                 "rainfall_3day": weather["rainfall_3day"],
                 "rainfall_7day": weather["rainfall_7day"],
-                "current_precipitation": weather["current_precipitation"]
+                "current_precipitation": weather["current_precipitation"],
+                "rainfall_change_24h": round(rainfall_change, 2),
+                # Selection priority only; the displayed model risk remains
+                # the actual Random Forest probability, not this ranking score.
+                "selection_priority": round(risk * 0.75 + max(0.0, rainfall_acceleration) * 0.25, 2)
             })
 
-        # Resolve each sampled coordinate to a nearby mapped settlement.
-        # Nominatim responses are cached so later refreshes do not repeat lookups.
-        for location in scored_locations:
-            place = reverse_location_name(
-                location["latitude"], location["longitude"], location["state"]
+        selected_locations = []
+        for state in sorted(SUPPORTED_STATES):
+            sites = scored_by_state.get(state, [])
+            if not sites:
+                continue
+            reference = next((site for site in sites if site["site_type"] == "reference"), None)
+            dynamic = sorted(
+                (site for site in sites if site["site_type"] != "reference"),
+                key=lambda site: site["selection_priority"],
+                reverse=True
             )
-            location["name"] = place["name"]
-            location["settlement"] = place["settlement"]
-            location["area"] = place["area"]
-            location["district"] = place["district"]
-            location["postcode"] = place["postcode"]
+            chosen = []
+            if reference:
+                reference["site_type"] = "stable_reference"
+                chosen.append(reference)
 
-        scored_locations.sort(key=lambda item: item["risk"], reverse=True)
+            # Pick up to two high-priority dynamic sites while enforcing a
+            # minimum separation from the reference and from one another.
+            for site in dynamic:
+                if len(chosen) >= 3:
+                    break
+                if all(distance_km(
+                    (site["latitude"], site["longitude"]),
+                    (other["latitude"], other["longitude"])
+                ) >= 12.0 for other in chosen):
+                    site["site_type"] = "dynamic"
+                    chosen.append(site)
+
+            # If the grid is very sparse, retain the best distinct candidates
+            # rather than dropping the state's coverage entirely.
+            for site in dynamic:
+                if len(chosen) >= min(3, len(sites)):
+                    break
+                if site not in chosen and all(distance_km(
+                    (site["latitude"], site["longitude"]),
+                    (other["latitude"], other["longitude"])
+                ) >= 4.0 for other in chosen):
+                    site["site_type"] = "dynamic"
+                    chosen.append(site)
+
+            for site in chosen:
+                site.pop("candidate_index", None)
+                site.pop("selection_priority", None)
+                place = reverse_location_name(site["latitude"], site["longitude"], state)
+                site["name"] = place["name"]
+                site["settlement"] = place["settlement"]
+                site["area"] = place["area"]
+                site["district"] = place["district"]
+                site["postcode"] = place["postcode"]
+                selected_locations.append(site)
+
+        if not selected_locations:
+            raise RuntimeError("No live model-scored locations were produced.")
+
+        selected_locations.sort(key=lambda item: (item["state"], item["site_type"] != "stable_reference", -item["risk"]))
         result = {
-            "locations": scored_locations,
+            "locations": selected_locations,
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "source": "Open-Meteo current rainfall + LandslideGuard Random Forest",
+            "source": "Open-Meteo recent rainfall + LandslideGuard Random Forest + environmental grid",
             "refresh_minutes": 5,
-            "site_count": len(scored_locations),
-            "note": "Current rainfall-based model estimates at distributed reference sites; not confirmed landslide events or official warnings."
+            "site_count": len(selected_locations),
+            "states_covered": sorted({site["state"] for site in selected_locations}),
+            "note": "One stable reference and up to two dynamically ranked sites per state. Model estimates, not confirmed landslide events or official warnings."
         }
         LIVE_RISK_LOCATIONS_CACHE["time"] = time.time()
         LIVE_RISK_LOCATIONS_CACHE["data"] = result
