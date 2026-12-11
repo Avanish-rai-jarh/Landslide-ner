@@ -7,17 +7,12 @@ import json
 import unicodedata
 import time
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
 from shapely.geometry import shape, mapping, Point
 from shapely.prepared import prep
 
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
-
-TRANSLATION_CACHE = {}
-TRANSLATION_CACHE_MAX_ENTRIES = 4000
-TRANSLATION_LANGUAGES = {"hi", "as", "brx", "njz", "mni-Mtei", "kha", "grt", "lus", "njo", "ne", "lep", "trp", "bn"}
 
 
 @app.after_request
@@ -31,7 +26,7 @@ def add_response_headers(response):
         "camera=(), microphone=(), geolocation=()"
     )
 
-    if request.path in ("/health", "/predict", "/search-location", "/live-risk-locations", "/susceptibility-samples", "/translate-page"):
+    if request.path in ("/health", "/predict", "/search-location", "/live-risk-locations", "/susceptibility-samples"):
         response.headers["Cache-Control"] = "no-store"
 
     # Allow the Vercel-hosted frontend to call the Render prediction API.
@@ -2983,108 +2978,6 @@ def susceptibility_samples():
 
 # ============================================================
 # ============================================================
-# PAGE-WIDE LANGUAGE TRANSLATION
-# ============================================================
-
-def _translate_free_text(source, language):
-    """Translate one string through Google's public web translation endpoint."""
-    params = {
-        "client": "gtx",
-        "sl": "en",
-        "tl": language,
-        "dt": "t",
-        "q": source
-    }
-
-    for attempt in range(3):
-        try:
-            response = HTTP.get(
-                "https://translate.googleapis.com/translate_a/single",
-                params=params,
-                timeout=15
-            )
-            if response.status_code == 429 or response.status_code >= 500:
-                if attempt < 2:
-                    time.sleep(1.0 * (attempt + 1))
-                    continue
-            response.raise_for_status()
-            data = response.json()
-            translated_parts = data[0] if isinstance(data, list) and data else []
-            result = "".join(
-                str(part[0])
-                for part in translated_parts
-                if isinstance(part, list) and part and part[0]
-            ).strip()
-            if not result:
-                raise RuntimeError("The translation service returned an empty result.")
-            return result
-        except requests.RequestException:
-            if attempt >= 2:
-                raise
-            time.sleep(0.75 * (attempt + 1))
-
-    raise RuntimeError("The free translation service is temporarily unavailable.")
-
-
-@app.route("/translate-page", methods=["POST"])
-def translate_page():
-    """Translate page text in bounded parallel batches without a paid API key."""
-    payload = request.get_json(silent=True) or {}
-    language = str(payload.get("language", "")).strip()
-    texts = payload.get("texts")
-
-    if language not in TRANSLATION_LANGUAGES:
-        return jsonify({"error": "This language is not supported."}), 400
-    if not isinstance(texts, list) or not texts or len(texts) > 128:
-        return jsonify({"error": "A translation request must contain 1 to 128 text items."}), 400
-    if any(not isinstance(item, str) or len(item) > 5000 for item in texts):
-        return jsonify({"error": "Invalid text in translation batch."}), 400
-    if sum(len(item) for item in texts) > 30000:
-        return jsonify({"error": "Translation batch is too large."}), 413
-
-    translated = [None] * len(texts)
-    pending = []
-    for index, item in enumerate(texts):
-        source = item.strip()
-        if not source:
-            translated[index] = item
-            continue
-        cached = TRANSLATION_CACHE.get((language, source))
-        if cached is not None:
-            translated[index] = cached
-        else:
-            pending.append((index, source))
-
-    failures = []
-    if pending:
-        # Keep concurrency deliberately low to reduce public-endpoint 429s.
-        with ThreadPoolExecutor(max_workers=3) as executor:
-            futures = {
-                executor.submit(_translate_free_text, source, language): (index, source)
-                for index, source in pending
-            }
-            for future, (index, source) in futures.items():
-                try:
-                    value = future.result()
-                    translated[index] = value
-                    cache_key = (language, source)
-                    if cache_key not in TRANSLATION_CACHE and len(TRANSLATION_CACHE) >= TRANSLATION_CACHE_MAX_ENTRIES:
-                        TRANSLATION_CACHE.pop(next(iter(TRANSLATION_CACHE)))
-                    TRANSLATION_CACHE[cache_key] = value
-                except Exception as exc:
-                    print("FREE PAGE TRANSLATION ITEM FAILED:", language, repr(exc))
-                    translated[index] = texts[index]
-                    failures.append(index)
-
-    return jsonify({
-        "translations": [
-            value if value is not None else texts[index]
-            for index, value in enumerate(translated)
-        ],
-        "failed": len(failures)
-    })
-
-
 # FEEDBACK & CONTRIBUTIONS
 # ============================================================
 
