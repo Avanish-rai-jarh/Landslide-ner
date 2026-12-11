@@ -1926,25 +1926,19 @@ async function refreshLiveRiskLocations() {
             const lon = Number(location.longitude);
             if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
-            // Restore compact circular markers with clear risk-level colours.
-            L.circleMarker([lat, lon], {
-                radius: level === "high" ? 13 : level === "moderate" ? 11 : 9,
-                color: "#f3fbff",
-                weight: 2,
-                opacity: 1,
-                fillColor: style.color,
-                fillOpacity: 0.98,
-                renderer: liveRiskSvgRenderer
-            }).addTo(liveRiskLayer);
-
-            const point = L.circleMarker([lat, lon], {
-                radius: level === "high" ? 9 : level === "moderate" ? 7 : 6,
-                color: "#071827",
-                weight: 1.5,
-                opacity: 1,
-                fillColor: style.color,
-                fillOpacity: 1,
-                renderer: liveRiskSvgRenderer
+            // Classic location-pin silhouette with a glossy 3D face and risk-coloured halo.
+            const icon = L.divIcon({
+                className: `live-risk-pin-wrap live-risk-pin-${level}`,
+                html: `<span class="live-risk-pin" style="--pin-color:${style.color}"><svg viewBox="0 0 40 52" role="img" aria-hidden="true"><defs><linearGradient id="pinFace" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff" stop-opacity=".58"/><stop offset="32%" stop-color="var(--pin-color)"/><stop offset="100%" stop-color="#071827" stop-opacity=".72"/></linearGradient><linearGradient id="pinRim" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff" stop-opacity=".95"/><stop offset="100%" stop-color="#071827" stop-opacity=".85"/></linearGradient></defs><path class="live-risk-pin-shadow" d="M20 2 C9.5 2 2 10 2 20.2 C2 33 20 50 20 50 S38 33 38 20.2 C38 10 30.5 2 20 2Z"/><path class="live-risk-pin-face" d="M20 2 C9.5 2 2 10 2 20.2 C2 33 20 50 20 50 S38 33 38 20.2 C38 10 30.5 2 20 2Z"/><ellipse cx="20" cy="19.5" rx="9.5" ry="9.5" class="live-risk-pin-center"/><path d="M13.5 13.5 Q17 9.5 22 10" class="live-risk-pin-shine"/></svg></span>`,
+                iconSize: [40, 52],
+                iconAnchor: [20, 49],
+                popupAnchor: [0, -46]
+            });
+            const point = L.marker([lat, lon], {
+                icon,
+                keyboard: true,
+                title: `${location.name}, ${location.state} — ${location.level} ${Number(location.risk).toFixed(1)}%`,
+                alt: `${location.level} model assessment at ${location.name}`
             });
             const popup = document.createElement("div");
             popup.className = "live-risk-popup";
