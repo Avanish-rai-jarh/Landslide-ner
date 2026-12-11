@@ -225,7 +225,7 @@ WEATHER_CACHE_TTL = 300
 
 
 # Dashboard overview refreshes independently of single-location predictions.
-LIVE_RISK_LOCATIONS_CACHE_TTL = 15 * 60
+LIVE_RISK_LOCATIONS_CACHE_TTL = 5 * 60
 LIVE_RISK_LOCATIONS_CACHE = {"time": 0, "data": None}
 SUSCEPTIBILITY_SAMPLES_CACHE = {"time": 0, "data": None}
 SUSCEPTIBILITY_SAMPLES_CACHE_TTL = 6 * 60 * 60
@@ -2758,10 +2758,10 @@ def predict():
 @app.route("/live-risk-locations", methods=["GET"])
 def live_risk_locations():
     """
-    Score representative locations across all eight supported states
-    using the existing model and one current Open-Meteo batch request.
-    Only model scores classified as MODERATE or HIGH are returned.
-    Results are cached for 15 minutes to limit external API traffic.
+    Score geographically distributed reference points in all eight supported
+    states using current Open-Meteo rainfall and the trained Random Forest.
+    Points are selected from real environmental dataset coordinates and remain
+    geographically stable; their model scores refresh every five minutes.
     """
     now = time.time()
     cached = LIVE_RISK_LOCATIONS_CACHE.get("data")
@@ -2773,20 +2773,48 @@ def live_risk_locations():
     if model is None or environment_data is None or environment_data.empty:
         return jsonify({"locations": [], "error": "Prediction service is not ready."}), 503
 
-    # Representative town-centre coordinates; model inputs still come from
-    # the nearest available environmental dataset row, not hand-entered values.
-    candidates = [
-        {"name": "Itanagar", "state": "Arunachal Pradesh", "latitude": 27.0844, "longitude": 93.6053},
-        {"name": "Dispur", "state": "Assam", "latitude": 26.1433, "longitude": 91.7898},
-        {"name": "Imphal", "state": "Manipur", "latitude": 24.8170, "longitude": 93.9368},
-        {"name": "Shillong", "state": "Meghalaya", "latitude": 25.5788, "longitude": 91.8933},
-        {"name": "Aizawl", "state": "Mizoram", "latitude": 23.7271, "longitude": 92.7176},
-        {"name": "Kohima", "state": "Nagaland", "latitude": 25.6751, "longitude": 94.1086},
-        {"name": "Gangtok", "state": "Sikkim", "latitude": 27.3314, "longitude": 88.6138},
-        {"name": "Agartala", "state": "Tripura", "latitude": 23.8315, "longitude": 91.2868}
-    ]
-
     try:
+        # Downsample the environmental grid before polygon checks, then choose
+        # three well-separated real dataset coordinates per supported state.
+        stride = max(1, int(np.ceil(len(environment_data) / 6000)))
+        grid = environment_data.iloc[::stride][["latitude", "longitude"]].dropna()
+        points_by_state = {state: [] for state in SUPPORTED_STATES}
+        for row in grid.itertuples(index=False):
+            lat, lon = float(row.latitude), float(row.longitude)
+            supported, state = is_supported_location(lat, lon)
+            if supported and state in points_by_state:
+                points_by_state[state].append((lat, lon))
+
+        candidates = []
+        for state in sorted(SUPPORTED_STATES):
+            available = points_by_state.get(state, [])
+            if not available:
+                continue
+            # Start near the geographic centre, then greedily select points
+            # farthest from already selected points for spatial coverage.
+            centre_lat = sum(p[0] for p in available) / len(available)
+            centre_lon = sum(p[1] for p in available) / len(available)
+            selected = [min(available, key=lambda p: (p[0]-centre_lat)**2 + (p[1]-centre_lon)**2)]
+            while len(selected) < min(3, len(available)):
+                remaining = [p for p in available if p not in selected]
+                if not remaining:
+                    break
+                next_point = max(
+                    remaining,
+                    key=lambda p: min((p[0]-q[0])**2 + (p[1]-q[1])**2 for q in selected)
+                )
+                selected.append(next_point)
+            for index, (lat, lon) in enumerate(selected, start=1):
+                candidates.append({
+                    "name": f"{state} assessment site {index}",
+                    "state": state,
+                    "latitude": lat,
+                    "longitude": lon
+                })
+
+        if not candidates:
+            raise RuntimeError("No supported environmental reference points were found.")
+
         params = {
             "latitude": ",".join(str(point["latitude"]) for point in candidates),
             "longitude": ",".join(str(point["longitude"]) for point in candidates),
@@ -2797,57 +2825,36 @@ def live_risk_locations():
             "timezone": "auto",
             "cell_selection": "land"
         }
-        response = HTTP.get(OPEN_METEO_URL, params=params, timeout=(4, 12))
+        response = HTTP.get(OPEN_METEO_URL, params=params, timeout=(5, 18))
         response.raise_for_status()
         weather_payload = response.json()
-
         if isinstance(weather_payload, dict):
             weather_payload = [weather_payload]
         if not isinstance(weather_payload, list) or len(weather_payload) != len(candidates):
             raise RuntimeError("Open-Meteo returned an incomplete location batch.")
 
         scored_locations = []
-        for point, weather_payload_item in zip(candidates, weather_payload):
-            supported, detected_state = is_supported_location(
-                point["latitude"], point["longitude"]
-            )
-            if not supported or norm(detected_state) != norm(point["state"]):
-                continue
-
-            weather = _parse_open_meteo_response(weather_payload_item)
+        for point, weather_item in zip(candidates, weather_payload):
+            weather = _parse_open_meteo_response(weather_item)
             row = nearest_environment(point["latitude"], point["longitude"])
             values = [
-                float(row["elevation"]),
-                float(row["slope"]),
-                float(row["aspect"]),
-                float(row["annual_rainfall"]),
-                float(row["soil_clay"]),
-                float(row["soil_sand"]),
-                float(row["soil_ph"]),
-                float(weather["rainfall_24h"]),
-                float(weather["rainfall_3day"]),
+                float(row["elevation"]), float(row["slope"]), float(row["aspect"]),
+                float(row["annual_rainfall"]), float(row["soil_clay"]),
+                float(row["soil_sand"]), float(row["soil_ph"]),
+                float(weather["rainfall_24h"]), float(weather["rainfall_3day"]),
                 float(weather["rainfall_7day"])
             ]
             if not np.all(np.isfinite(values)):
                 continue
-
-            features = pd.DataFrame([values], columns=FEATURES)
-            probabilities = model.predict_proba(features)
+            probabilities = model.predict_proba(pd.DataFrame([values], columns=FEATURES))
             classes = list(getattr(model, "classes_", []))
             positive_index = classes.index(1) if 1 in classes else 1
             if probabilities.shape[1] <= positive_index:
                 continue
-
             risk = float(np.clip(probabilities[0][positive_index] * 100.0, 0.0, 100.0))
             level, css_level, _summary = risk_info(risk)
-            if css_level not in ("high", "moderate"):
-                continue
-
             scored_locations.append({
-                "name": point["name"],
-                "state": detected_state,
-                "latitude": point["latitude"],
-                "longitude": point["longitude"],
+                **point,
                 "risk": round(risk, 2),
                 "level": level,
                 "css_level": css_level,
@@ -2859,11 +2866,12 @@ def live_risk_locations():
 
         scored_locations.sort(key=lambda item: item["risk"], reverse=True)
         result = {
-            "locations": scored_locations[:5],
+            "locations": scored_locations,
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "source": "Open-Meteo rainfall + LandslideGuard Random Forest",
-            "refresh_minutes": 15,
-            "note": "Model-estimated susceptibility at representative locations; not confirmed landslide events or official warnings."
+            "source": "Open-Meteo current rainfall + LandslideGuard Random Forest",
+            "refresh_minutes": 5,
+            "site_count": len(scored_locations),
+            "note": "Current rainfall-based model estimates at distributed reference sites; not confirmed landslide events or official warnings."
         }
         LIVE_RISK_LOCATIONS_CACHE["time"] = time.time()
         LIVE_RISK_LOCATIONS_CACHE["data"] = result
@@ -2871,8 +2879,6 @@ def live_risk_locations():
 
     except Exception as exc:
         print("LIVE DASHBOARD RISK LOCATIONS ERROR:", repr(exc))
-        # Keep a previous successful snapshot available if the live provider
-        # is temporarily unavailable, but mark it as stale.
         if cached:
             stale = dict(cached)
             stale["stale"] = True
@@ -2884,8 +2890,6 @@ def live_risk_locations():
         }), 503
 
 
-
-# ============================================================
 # HISTORICAL MODEL-SCORE OVERLAY
 # ============================================================
 
