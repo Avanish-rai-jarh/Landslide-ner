@@ -2492,7 +2492,7 @@ window.addEventListener(
                 }
                 liveRiskRefreshTimer = setInterval(
                     refreshLiveRiskLocations,
-                    15 * 60 * 1000
+                    5 * 60 * 1000
                 );
 
             },
