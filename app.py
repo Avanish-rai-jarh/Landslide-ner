@@ -2938,6 +2938,44 @@ def reverse_location_name(lat, lon, fallback_state):
         }
 
 
+
+@app.route("/location-details", methods=["GET"])
+def location_details():
+    """Return reverse-geocoded locality details for a selected map coordinate."""
+    try:
+        lat = float(request.args.get("lat", ""))
+        lon = float(request.args.get("lon", ""))
+        if not (
+            np.isfinite(lat) and np.isfinite(lon)
+            and -90 <= lat <= 90 and -180 <= lon <= 180
+        ):
+            return jsonify({"error": "Valid latitude and longitude are required."}), 400
+
+        supported, detected_state = is_supported_location(lat, lon)
+        supplied_state = str(request.args.get("state", "")).strip()
+        state = detected_state or supplied_state
+        if not supported and not supplied_state:
+            return jsonify({
+                "state": "", "settlement": "", "area": "",
+                "district": "", "postcode": "", "name": "Location outside supported region"
+            }), 200
+
+        details = reverse_location_name(lat, lon, state)
+        return jsonify({
+            "name": details.get("name") or f"Near {state}",
+            "settlement": details.get("settlement", ""),
+            "area": details.get("area", ""),
+            "district": details.get("district", ""),
+            "state": details.get("state") or state,
+            "postcode": details.get("postcode", "")
+        })
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid coordinate values."}), 400
+    except Exception as exc:
+        print("SELECTED LOCATION DETAILS ERROR:", repr(exc))
+        return jsonify({"error": "Location details are temporarily unavailable."}), 503
+
+
 # ============================================================
 # DYNAMIC DASHBOARD RISK LOCATIONS
 # ============================================================
