@@ -7,11 +7,15 @@ import json
 import unicodedata
 import time
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from shapely.geometry import shape, mapping
 
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+
+TRANSLATION_CACHE = {}
+TRANSLATION_LANGUAGES = {"hi", "as", "brx", "njz", "mni", "kha", "grt", "lus", "njo", "ne", "lep", "trp", "bn"}
 
 
 @app.after_request
@@ -25,7 +29,7 @@ def add_response_headers(response):
         "camera=(), microphone=(), geolocation=()"
     )
 
-    if request.path in ("/health", "/predict", "/search-location", "/live-risk-locations", "/susceptibility-samples"):
+    if request.path in ("/health", "/predict", "/search-location", "/live-risk-locations", "/susceptibility-samples", "/translate-page"):
         response.headers["Cache-Control"] = "no-store"
     elif request.endpoint == "static":
         # Static CSS/JS/images can be reused briefly between page visits.
@@ -2991,6 +2995,63 @@ def susceptibility_samples():
 
 
 # ============================================================
+# ============================================================
+# PAGE-WIDE LANGUAGE TRANSLATION
+# ============================================================
+
+@app.route("/translate-page", methods=["POST"])
+def translate_page():
+    """Translate page text through Google's public translation endpoint."""
+    payload = request.get_json(silent=True) or {}
+    language = str(payload.get("language", "")).strip().lower()
+    texts = payload.get("texts")
+
+    if language not in TRANSLATION_LANGUAGES:
+        return jsonify({"error": "This language is not supported."}), 400
+    if not isinstance(texts, list) or len(texts) > 80:
+        return jsonify({"error": "Invalid translation batch."}), 400
+    if any(not isinstance(item, str) or len(item) > 700 for item in texts):
+        return jsonify({"error": "Invalid text in translation batch."}), 400
+    if sum(len(item) for item in texts) > 16000:
+        return jsonify({"error": "Translation batch is too large."}), 413
+
+    def translate_one(item):
+        source = item.strip()
+        if not source:
+            return item
+        key = (language, source)
+        cached = TRANSLATION_CACHE.get(key)
+        if cached is not None:
+            return cached
+        try:
+            response = requests.get(
+                "https://translate.googleapis.com/translate_a/single",
+                params={"client": "gtx", "sl": "en", "tl": language, "dt": "t", "q": source},
+                timeout=8
+            )
+            response.raise_for_status()
+            data = response.json()
+            translated = "".join(
+                part[0] for part in (data[0] or [])
+                if isinstance(part, list) and part and isinstance(part[0], str)
+            )
+            if not translated:
+                return item
+            if len(TRANSLATION_CACHE) > 4000:
+                TRANSLATION_CACHE.clear()
+            TRANSLATION_CACHE[key] = translated
+            return translated
+        except Exception as exc:
+            print("PAGE TRANSLATION ERROR:", language, repr(exc))
+            return item
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        translated = list(pool.map(translate_one, texts))
+
+    failed = sum(1 for original, result in zip(texts, translated) if original.strip() and original.strip() == result.strip())
+    return jsonify({"translations": translated, "failed": failed})
+
+
 # FEEDBACK & CONTRIBUTIONS
 # ============================================================
 
