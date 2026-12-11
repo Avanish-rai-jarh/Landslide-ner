@@ -8,7 +8,8 @@ import unicodedata
 import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from shapely.geometry import shape, mapping
+from shapely.geometry import shape, mapping, Point
+from shapely.prepared import prep
 
 
 app = Flask(__name__)
@@ -186,6 +187,9 @@ model = None
 environment_data = None
 
 india_geojson = None
+
+# Prepared state polygons make repeated dataset point checks inexpensive.
+STATE_BOUNDARY_GEOMETRIES = []
 
 NER_GEOJSON_TEXT = "{}"
 
@@ -450,82 +454,24 @@ def get_state_from_coordinates(
     lat,
     lon
 ):
+    """
+    Resolve a coordinate against pre-built, prepared state polygons.
+    Prepared Shapely geometries avoid re-walking every GeoJSON ring for
+    every historical dataset row.
+    """
+    try:
+        point = Point(float(lon), float(lat))
+    except (TypeError, ValueError):
+        return None
 
-    point = (
-        float(lon),
-        float(lat)
-    )
-
-
-    for feature in india_geojson.get(
-        "features",
-        []
-    ):
-
-        geometry = (
-            feature.get(
-                "geometry"
-            )
-            or {}
-        )
-
-
-        coordinates = geometry.get(
-            "coordinates"
-        )
-
-
-        if not coordinates:
-
-            continue
-
-
-        state = get_state_name(
-            feature.get(
-                "properties"
-            )
-            or {}
-        )
-
-
+    for state, prepared_geometry in STATE_BOUNDARY_GEOMETRIES:
         try:
-
-            geometry_type = geometry.get(
-                "type"
-            )
-
-
-            if geometry_type == "Polygon":
-
-                if point_in_polygon(
-                    point,
-                    coordinates
-                ):
-
-                    return state
-
-
-            elif geometry_type == "MultiPolygon":
-
-                if point_in_multipolygon(
-                    point,
-                    coordinates
-                ):
-
-                    return state
-
-
-        except (
-            TypeError,
-            ValueError,
-            IndexError
-        ):
-
+            if prepared_geometry.covers(point):
+                return state
+        except Exception:
             continue
-
 
     return None
-
 
 # ============================================================
 # CHECK SUPPORTED NER LOCATION
@@ -747,6 +693,26 @@ def load_project():
         india_geojson = json.load(
             file
         )
+
+    # Build prepared state polygons once at startup. The historical
+    # susceptibility endpoint can contain many thousands of coordinates.
+    global STATE_BOUNDARY_GEOMETRIES
+    STATE_BOUNDARY_GEOMETRIES = []
+    for feature in india_geojson.get("features", []):
+        geometry_data = feature.get("geometry") or {}
+        if not geometry_data:
+            continue
+        state_name = get_state_name(feature.get("properties") or {})
+        try:
+            state_geometry = shape(geometry_data)
+            if not state_geometry.is_empty and state_geometry.is_valid:
+                STATE_BOUNDARY_GEOMETRIES.append(
+                    (state_name, prep(state_geometry))
+                )
+        except Exception as exc:
+            print("STATE BOUNDARY PREPARATION SKIPPED:", state_name, repr(exc))
+
+    print("Prepared state boundary geometries:", len(STATE_BOUNDARY_GEOMETRIES))
 
 
     # --------------------------------------------------------
