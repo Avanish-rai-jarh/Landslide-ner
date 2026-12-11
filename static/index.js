@@ -29,6 +29,14 @@ const map = L.map("map", {
 // ============================================================
 
 const baseMapLayer = L.tileLayer(
+    "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    {
+        maxZoom: 17,
+        attribution: 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://viewfinderpanoramas.org">SRTM</a> | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a>'
+    }
+);
+
+const streetMapLayer = L.tileLayer(
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     {
         maxZoom: 19,
@@ -36,10 +44,15 @@ const baseMapLayer = L.tileLayer(
     }
 );
 
-// Give dynamically-created map tile images descriptive alternative text.
+// Terrain relief and contour lines are supplied by OpenTopoMap.
 baseMapLayer.on("tileload", event => {
     if (event.tile) {
-        event.tile.alt = "OpenStreetMap map tile showing geographic features in Northeast India";
+        event.tile.alt = "Topographic terrain map of Northeast India with relief shading and contour lines";
+    }
+});
+streetMapLayer.on("tileload", event => {
+    if (event.tile) {
+        event.tile.alt = "OpenStreetMap street map tile showing geographic features in Northeast India";
     }
 });
 
@@ -108,7 +121,10 @@ let regionReady = false;
 let predictionInProgress = false;
 
 let liveRiskLayer = L.layerGroup().addTo(map);
-// Force these animated signal markers onto SVG even when the base map uses Canvas.
+let susceptibilitySampleLayer = L.layerGroup();
+let mapLayerControl = null;
+let susceptibilityOverlayLoaded = false;
+// Force the existing live risk markers onto SVG even when the base map uses Canvas.
 const liveRiskSvgRenderer = L.svg({ padding: 0.5 });
 let liveRiskRefreshTimer = null;
 let liveRiskRequestInProgress = false;
@@ -2355,6 +2371,89 @@ if (modal) {
 }
 
 
+
+// ============================================================
+// MAP LAYERS: TERRAIN + HISTORICAL MODEL SAMPLE SCORES
+// ============================================================
+
+function riskSampleColor(level) {
+    if (level === "high") return "#ef5350";
+    if (level === "moderate") return "#f6b94a";
+    return "#31c99a";
+}
+
+async function loadSusceptibilitySamples() {
+    if (susceptibilityOverlayLoaded) return;
+    susceptibilityOverlayLoaded = true;
+
+    try {
+        const response = await fetch("/susceptibility-samples", {
+            method: "GET",
+            cache: "default",
+            headers: { "Accept": "application/geo+json, application/json" }
+        });
+        if (!response.ok) throw new Error("Historical model sample request failed.");
+        const geo = await response.json();
+        if (!geo || geo.type !== "FeatureCollection" || !Array.isArray(geo.features)) {
+            throw new Error("Invalid historical model sample data.");
+        }
+
+        susceptibilitySampleLayer.clearLayers();
+        geo.features.forEach(feature => {
+            const coords = feature.geometry && feature.geometry.coordinates;
+            const props = feature.properties || {};
+            if (!Array.isArray(coords) || coords.length < 2) return;
+
+            const point = L.circleMarker([coords[1], coords[0]], {
+                radius: 7,
+                color: riskSampleColor(props.css_level),
+                weight: 0.7,
+                opacity: 0.55,
+                fillColor: riskSampleColor(props.css_level),
+                fillOpacity: 0.24,
+                interactive: true
+            });
+
+            point.bindPopup(
+                '<strong>' + String(props.level || "Model score") + ' · ' +
+                Number(props.risk || 0).toFixed(1) + '%</strong><br>' +
+                String(props.state || "Northeast India") + '<br>' +
+                'Recorded rainfall: ' + Number(props.rainfall_24h || 0).toFixed(1) +
+                ' mm / 24h<br><small>Historical model sample; not a live warning.</small>'
+            );
+            susceptibilitySampleLayer.addLayer(point);
+        });
+
+        if (mapLayerControl) {
+            mapLayerControl.remove();
+        }
+        mapLayerControl = L.control.layers(
+            {
+                "Terrain relief": baseMapLayer,
+                "Street map": streetMapLayer
+            },
+            {
+                "Historical model samples": susceptibilitySampleLayer,
+                "Live high/moderate locations": liveRiskLayer,
+                "NER state boundaries": regionLayer
+            },
+            { collapsed: true, position: "topright" }
+        ).addTo(map);
+
+        console.info("Historical model sample overlay loaded:", geo.sample_count || geo.features.length);
+    } catch (error) {
+        susceptibilityOverlayLoaded = false;
+        console.warn("Historical model sample overlay unavailable:", error);
+        if (!mapLayerControl) {
+            mapLayerControl = L.control.layers(
+                { "Terrain relief": baseMapLayer, "Street map": streetMapLayer },
+                { "Live high/moderate locations": liveRiskLayer },
+                { collapsed: true, position: "topright" }
+            ).addTo(map);
+        }
+    }
+}
+
 // ============================================================
 // INITIALIZE MAP + BOUNDARY
 // ============================================================
@@ -2372,6 +2471,7 @@ window.addEventListener(
 
                 loadRegion();
                 refreshLiveRiskLocations();
+                loadSusceptibilitySamples();
 
                 if (liveRiskRefreshTimer) {
                     clearInterval(liveRiskRefreshTimer);
