@@ -1573,7 +1573,7 @@ async function predict(
 
             response =
                 await fetch(
-                    "/predict",
+                    "https://landslidegaurd-ner.onrender.com/predict",
                     {
                         method: "POST",
 
