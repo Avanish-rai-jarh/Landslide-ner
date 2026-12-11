@@ -4,6 +4,7 @@ import pandas as pd
 import numpy as np
 import requests
 import json
+import os
 import unicodedata
 import time
 from threading import Lock
@@ -2756,54 +2757,83 @@ def predict():
 
 
 def reverse_location_name(lat, lon, fallback_state):
-    """Resolve nearby settlement details with Nominatim and a Photon fallback."""
+    """Resolve locality details with a keyed server-side provider and OSM fallbacks.
+
+    Only complete-enough results are cached. Failed/empty lookups are deliberately
+    not cached, so a temporary provider outage cannot poison a coordinate forever.
+    """
     global NOMINATIM_LAST_REQUEST
     cache_key = (round(float(lat), 3), round(float(lon), 3))
     cached = LOCATION_NAME_CACHE.get(cache_key)
     if cached:
         return cached
 
-    def normalize(address, display_name=""):
-        settlement = (
-            address.get("village") or address.get("town") or address.get("city")
-            or address.get("hamlet") or address.get("locality")
-            or address.get("municipality") or address.get("name") or ""
-        )
-        area = (
-            address.get("neighbourhood") or address.get("suburb")
-            or address.get("quarter") or address.get("residential")
-            or address.get("district") or ""
-        )
-        district = (
-            address.get("state_district") or address.get("county")
-            or address.get("district") or ""
-        )
-        state = address.get("state") or fallback_state or ""
-        postcode = address.get("postcode") or ""
+    def normalize(settlement="", area="", district="", state="", postcode="", display_name=""):
+        settlement = str(settlement or "").strip()
+        area = str(area or "").strip()
+        district = str(district or "").strip()
+        state = str(state or fallback_state or "").strip()
+        postcode = str(postcode or "").strip()
         parts = []
         for value in (settlement, area, district, state):
             if value and value not in parts:
                 parts.append(value)
         name = ", ".join(parts) or ", ".join(
-            part.strip() for part in display_name.split(",")[:3] if part.strip()
+            part.strip() for part in str(display_name or "").split(",")[:3] if part.strip()
         ) or f"Near {fallback_state}"
         return {
             "name": name, "settlement": settlement, "area": area,
             "district": district, "state": state, "postcode": postcode
         }
 
-    try:
-        with LOCATION_GEOCODE_LOCK:
-            cached = LOCATION_NAME_CACHE.get(cache_key)
-            if cached:
-                return cached
+    def has_locality(result):
+        # State-only fallback is not a successful reverse-geocoding result.
+        return bool(result.get("settlement") or result.get("area") or result.get("district") or result.get("postcode"))
 
-            result = None
-            # Primary provider: Nominatim. Respect its public-service rate limit.
-            wait_for_slot = 1.05 - (time.time() - NOMINATIM_LAST_REQUEST)
-            if wait_for_slot > 0:
-                time.sleep(wait_for_slot)
+    result = None
+    with LOCATION_GEOCODE_LOCK:
+        cached = LOCATION_NAME_CACHE.get(cache_key)
+        if cached:
+            return cached
+
+        # Preferred provider: BigDataCloud's server-side reverse-geocoding API.
+        # The API key belongs in Render Environment, never in source control.
+        api_key = os.getenv("BIGDATACLOUD_API_KEY", "").strip()
+        if api_key:
             try:
+                response = HTTP.get(
+                    "https://api-bdc.net/data/reverse-geocode",
+                    params={
+                        "latitude": float(lat),
+                        "longitude": float(lon),
+                        "localityLanguage": "en",
+                        "key": api_key
+                    },
+                    headers={"Accept": "application/json", "User-Agent": "LandslideGuard-NER/1.0"},
+                    timeout=(4, 8)
+                )
+                response.raise_for_status()
+                payload = response.json()
+                result = normalize(
+                    settlement=payload.get("locality") or payload.get("city"),
+                    area=payload.get("locality") if payload.get("city") and payload.get("locality") != payload.get("city") else "",
+                    district=payload.get("localityInfo", {}).get("administrative", [{}])[0].get("name", "")
+                        if isinstance(payload.get("localityInfo", {}).get("administrative"), list)
+                        and payload.get("localityInfo", {}).get("administrative") else "",
+                    state=payload.get("principalSubdivision") or fallback_state,
+                    postcode=payload.get("postcode")
+                )
+                if not has_locality(result):
+                    result = None
+            except Exception as provider_error:
+                print("BIGDATACLOUD REVERSE GEOCODING FAILED:", repr(provider_error))
+
+        # OSM Nominatim fallback. Respect its public-service rate limit.
+        if result is None:
+            try:
+                wait_for_slot = 1.05 - (time.time() - NOMINATIM_LAST_REQUEST)
+                if wait_for_slot > 0:
+                    time.sleep(wait_for_slot)
                 response = HTTP.get(
                     "https://nominatim.openstreetmap.org/reverse",
                     params={
@@ -2819,58 +2849,67 @@ def reverse_location_name(lat, lon, fallback_state):
                 NOMINATIM_LAST_REQUEST = time.time()
                 response.raise_for_status()
                 payload = response.json()
-                result = normalize(payload.get("address", {}), payload.get("display_name", ""))
-                if not any((result["settlement"], result["area"], result["district"], result["postcode"])):
+                address = payload.get("address", {})
+                result = normalize(
+                    settlement=(
+                        address.get("village") or address.get("town") or address.get("city")
+                        or address.get("hamlet") or address.get("locality")
+                        or address.get("municipality") or address.get("name")
+                    ),
+                    area=(
+                        address.get("neighbourhood") or address.get("suburb")
+                        or address.get("quarter") or address.get("residential")
+                    ),
+                    district=(
+                        address.get("state_district") or address.get("county")
+                        or address.get("district")
+                    ),
+                    state=address.get("state") or fallback_state,
+                    postcode=address.get("postcode"),
+                    display_name=payload.get("display_name", "")
+                )
+                if not has_locality(result):
                     result = None
-            except Exception as primary_error:
-                print("NOMINATIM REVERSE GEOCODING FAILED:", repr(primary_error))
+            except Exception as provider_error:
+                print("NOMINATIM REVERSE GEOCODING FAILED:", repr(provider_error))
 
-            # Fallback provider: Photon. It returns GeoJSON, so parse its feature properties.
-            if result is None:
-                fallback = HTTP.get(
+        # Photon fallback. Its properties differ from Nominatim's address schema.
+        if result is None:
+            try:
+                response = HTTP.get(
                     "https://photon.komoot.io/reverse/",
                     params={"lat": float(lat), "lon": float(lon), "limit": 1},
-                    headers={
-                        "User-Agent": "LandslideGuard-NER/1.0",
-                        "Accept": "application/geo+json, application/json"
-                    },
+                    headers={"User-Agent": "LandslideGuard-NER/1.0", "Accept": "application/geo+json"},
                     timeout=(4, 8)
                 )
-                fallback.raise_for_status()
-                features = fallback.json().get("features", [])
+                response.raise_for_status()
+                features = response.json().get("features", [])
                 if features:
                     props = features[0].get("properties", {})
-                    result = normalize({
-                        "village": props.get("village") or props.get("hamlet"),
-                        "town": props.get("town"),
-                        "city": props.get("city"),
-                        "locality": props.get("locality") or props.get("name"),
-                        "suburb": props.get("suburb") or props.get("district"),
-                        "county": props.get("county"),
-                        "state": props.get("state"),
-                        "postcode": props.get("postcode")
-                    }, props.get("name", ""))
-                    if not result["state"]:
-                        result["state"] = fallback_state or ""
-                    if not result["settlement"] and props.get("name"):
-                        result["settlement"] = props["name"]
-                    if result["name"].startswith("Near ") and result["settlement"]:
-                        result["name"] = ", ".join(
-                            value for value in (result["settlement"], result["district"], result["state"]) if value
-                        )
+                    result = normalize(
+                        settlement=(
+                            props.get("locality") or props.get("village") or props.get("town")
+                            or props.get("city") or props.get("hamlet") or props.get("name")
+                        ),
+                        area=props.get("suburb") or props.get("district"),
+                        district=props.get("county") or props.get("district"),
+                        state=props.get("state") or fallback_state,
+                        postcode=props.get("postcode"),
+                        display_name=props.get("name", "")
+                    )
+                    if not has_locality(result):
+                        result = None
+            except Exception as provider_error:
+                print("PHOTON REVERSE GEOCODING FAILED:", repr(provider_error))
 
-            if result is None:
-                result = {
-                    "name": f"Near {fallback_state}", "settlement": "",
-                    "area": "", "district": "", "state": fallback_state or "",
-                    "postcode": ""
-                }
+        if result and has_locality(result):
             LOCATION_NAME_CACHE[cache_key] = result
-            if len(LOCATION_NAME_CACHE) > 256:
+            if len(LOCATION_NAME_CACHE) > 2048:
                 LOCATION_NAME_CACHE.pop(next(iter(LOCATION_NAME_CACHE)))
             return result
-    except Exception as exc:
-        print("ALL REVERSE GEOCODING PROVIDERS FAILED:", repr(exc))
+
+        # Do not persist a miss: retry on the next 5-minute live-location refresh.
+        print("REVERSE GEOCODING INCOMPLETE:", round(float(lat), 5), round(float(lon), 5))
         return {
             "name": f"Near {fallback_state}", "settlement": "",
             "area": "", "district": "", "state": fallback_state or "",
