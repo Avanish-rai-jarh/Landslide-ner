@@ -110,23 +110,31 @@
   }
 
   async function requestTranslations(values, language, run) {
-    const result = new Map();
-    for (let start = 0; start < values.length; start += 80) {
-      if (run !== translationRun) return null;
-      const batch = values.slice(start, start + 80);
-      const response = await fetch("/translate-page", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ language: (languages.find(item => item[0] === language) || [language, language, language])[2] || language, texts: batch })
-      });
-      if (!response.ok) throw new Error("Translation service returned " + response.status);
-      const data = await response.json();
-      if (!Array.isArray(data.translations) || data.translations.length !== batch.length) {
-        throw new Error("Translation service returned an invalid response");
-      }
-      batch.forEach((source, index) => result.set(source, data.translations[index]));
+    if (run !== translationRun) return null;
+    if (values.length > 128) {
+      throw new Error("This page contains too much unique text for a single translation request.");
     }
-    return result;
+    const response = await fetch("/translate-page", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        language: (languages.find(item => item[0] === language) || [language, language, language])[2] || language,
+        texts: values
+      })
+    });
+    if (!response.ok) {
+      let message = "Translation service returned " + response.status;
+      try {
+        const error = await response.json();
+        if (error.error) message = error.error;
+      } catch (_) {}
+      throw new Error(message);
+    }
+    const data = await response.json();
+    if (!Array.isArray(data.translations) || data.translations.length !== values.length) {
+      throw new Error("Translation service returned an invalid response");
+    }
+    return new Map(values.map((source, index) => [source, data.translations[index]]));
   }
 
   function restoreEnglish() {
@@ -190,7 +198,7 @@
     } catch (error) {
       if (run === translationRun) {
         console.error("LandslideGuard translation failed:", error);
-        status("Translation unavailable — check connection");
+        status(error && error.message ? error.message : "Translation unavailable — check connection");
       }
     }
   }
