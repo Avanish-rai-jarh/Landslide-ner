@@ -286,7 +286,7 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
   white-space:nowrap!important;cursor:pointer!important;
 }
 .nav-backdrop{display:none}
-@media(max-width:1320px){
+@media(max-width:1500px){
   body.nav-menu-open{overflow:hidden!important}
   .nav{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;
     min-height:66px!important;padding:9px 16px!important;gap:10px!important;
@@ -345,7 +345,7 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
   .lg-language-mobile{display:block!important;max-width:100%!important;width:100%!important;
     min-width:0!important;margin:10px 0 4px!important;height:44px!important}
 }
-@media(min-width:1321px){
+@media(min-width:1501px){
   .nav{flex-wrap:nowrap!important}
   .nav-links{display:flex!important;position:relative!important;inset:auto!important;width:auto!important;height:auto!important;
     max-height:none!important;padding:0!important;flex:1 1 auto!important;flex-direction:row!important;
@@ -362,7 +362,7 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
 
 /* Keep the mobile language control at the very bottom of the drawer,
    separate from the heading and its close button. */
-@media(max-width:1320px){
+@media(max-width:1500px){
   .lg-mobile-language-wrap{
     display:block!important;
     flex:0 0 auto!important;
@@ -380,6 +380,58 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
     margin:0!important;
   }
 }
-@media(min-width:1321px){
+@media(min-width:1501px){
   .lg-mobile-language-wrap{display:none!important}
+}
+
+
+/* Final navbar width guard: switch to the drawer before desktop items collide. */
+@media (min-width:1501px){
+  .nav{display:flex!important;flex-wrap:nowrap!important;gap:clamp(10px,1vw,18px)!important}
+  .nav>.brand{flex:0 0 auto!important;white-space:nowrap!important}
+  .nav>.nav-links{flex:1 1 auto!important;min-width:0!important;gap:clamp(4px,.45vw,8px)!important}
+  .nav-links>a,.nav-links>a.nav-action{flex:0 1 auto!important;min-width:0!important;white-space:nowrap!important}
+  .nav>.nav-right{flex:0 0 auto!important;margin-left:0!important;min-width:0!important}
+  .nav-right .lg-language-select{min-width:112px!important;max-width:132px!important}
+}
+@media(max-width:1500px){
+  .nav{display:flex!important;flex-wrap:nowrap!important;align-items:center!important}
+  .nav>.nav-links{display:flex!important;position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
+    width:min(365px,88vw)!important;height:100vh!important;height:100dvh!important;max-height:100dvh!important;
+    box-sizing:border-box!important;padding:22px 18px max(24px,env(safe-area-inset-bottom))!important;
+    flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:9px!important;
+    overflow-y:auto!important;overscroll-behavior:contain!important;background:linear-gradient(165deg,#0b2234 0%,#071827 48%,#061321 100%)!important;
+    border-left:1px solid rgba(83,220,237,.34)!important;border-radius:22px 0 0 22px!important;
+    box-shadow:-18px 0 55px rgba(0,0,0,.52),-2px 0 20px rgba(32,223,242,.09)!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;z-index:5003!important;
+    transform:translate3d(102%,0,0)!important;visibility:hidden!important;pointer-events:none!important;
+    transition:transform .28s cubic-bezier(.22,.75,.25,1),visibility .28s ease!important}
+  .nav>.nav-links.active{transform:translate3d(0,0,0)!important;visibility:visible!important;pointer-events:auto!important}
+  .nav>.menu-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;order:3!important;
+    flex:0 0 46px!important;width:46px!important;height:46px!important;min-width:46px!important;min-height:46px!important;
+    margin-left:auto!important;z-index:5004!important}
+  .nav>.nav-right{display:none!important}
+  .nav-links>a,.nav-links>a.nav-action,.nav-links>#about{display:flex!important;align-items:center!important;justify-content:flex-start!important;
+    flex:0 0 auto!important;width:100%!important;min-width:0!important;min-height:54px!important;box-sizing:border-box!important;
+    margin:0!important;padding:14px 15px!important;border:1px solid rgba(160,205,220,.13)!important;border-radius:13px!important;
+    background:rgba(255,255,255,.045)!important;color:#eaf7fb!important;text-align:left!important;font-size:14px!important;
+    font-weight:650!important;white-space:normal!important;box-shadow:none!important;animation:none!important}
+  .nav-links>a.nav-feedback{margin-top:0!important}
+  .lg-language-desktop{display:none!important}
+  .lg-mobile-language-wrap{display:block!important;flex:0 0 auto!important;width:100%!important;margin-top:auto!important;
+    padding-top:16px!important;border-top:1px solid rgba(130,190,210,.18)!important}
+  .lg-mobile-language-wrap .lg-language-mobile{display:block!important;width:100%!important;max-width:100%!important;
+    min-width:0!important;height:46px!important;margin:0!important}
+}
+@media(min-width:1501px){
+  .nav-links .mobile-nav-heading,.nav-links .nav-close-btn,.nav>.menu-btn,.lg-mobile-language-wrap{display:none!important}
+  .nav>.nav-right{display:flex!important}
+}
+.lg-translation-status{display:block!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}
+@media(max-width:700px){
+  .feedback-nav{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:10px!important}
+  .feedback-nav .brand{flex:1 1 100%!important}
+  .feedback-nav .back-link{flex:1 1 auto!important;min-width:0!important}
+  .feedback-nav .lg-feedback-language{flex:1 1 100%!important;width:100%!important}
+  .feedback-nav .lg-language-select{width:100%!important;max-width:100%!important;margin:0!important}
 }
