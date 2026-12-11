@@ -25,7 +25,7 @@ def add_response_headers(response):
         "camera=(), microphone=(), geolocation=()"
     )
 
-    if request.path in ("/health", "/predict", "/search-location", "/live-risk-locations"):
+    if request.path in ("/health", "/predict", "/search-location", "/live-risk-locations", "/susceptibility-samples"):
         response.headers["Cache-Control"] = "no-store"
     elif request.endpoint == "static":
         # Static CSS/JS/images can be reused briefly between page visits.
