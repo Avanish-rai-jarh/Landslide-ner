@@ -91,6 +91,10 @@ const nameEl = $("location-name");
 const stateEl = $("state-name");
 const latEl = $("latitude");
 const lonEl = $("longitude");
+const localityEl = $("locality-name");
+const districtEl = $("district-name");
+const postcodeEl = $("postcode-name");
+
 
 const riskEl = $("risk-value");
 const levelEl = $("risk-level");
@@ -101,6 +105,45 @@ const titleEl = $("analysis-title");
 const textEl = $("analysis-text");
 const reasonsEl = $("reasons");
 
+
+
+async function loadSelectedLocationDetails(lat, lon, state = null) {
+    setText(localityEl, "Finding locality...");
+    setText(districtEl, "Finding district...");
+    setText(postcodeEl, "Checking PIN code...");
+
+    try {
+        const params = new URLSearchParams({
+            lat: String(Number(lat)),
+            lon: String(Number(lon))
+        });
+        if (state) params.set("state", state);
+
+        const response = await fetch(`/location-details?${params.toString()}`, {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            cache: "no-store"
+        });
+        const details = await response.json();
+        if (!response.ok) throw new Error(details.error || "Location details unavailable.");
+
+        const locality = [details.settlement, details.area]
+            .filter((value, index, values) => value && values.indexOf(value) === index)
+            .join(", ");
+        setText(localityEl, locality || "Not available from map data");
+        setText(districtEl, details.district || "Not available from map data");
+        setText(postcodeEl, details.postcode || "Not available from map data");
+        if (details.state) setText(stateEl, details.state);
+        if (details.name && !String(details.name).startsWith("Near ")) {
+            setText(nameEl, details.name);
+        }
+    } catch (error) {
+        console.warn("Selected location details unavailable:", error);
+        setText(localityEl, "Temporarily unavailable");
+        setText(districtEl, "Temporarily unavailable");
+        setText(postcodeEl, "Temporarily unavailable");
+    }
+}
 
 // ============================================================
 // ENVIRONMENT ELEMENTS
@@ -1891,15 +1934,11 @@ async function selectLocation(
         Number(lon).toFixed(6)
     );
 
-    // --------------------------------------------------------
-    // PREDICT
-    // --------------------------------------------------------
-
-    await predict(
-        lat,
-        lon,
-        detectedState
-    );
+    // Resolve locality details while the model assesses this coordinate.
+    await Promise.all([
+        predict(lat, lon, detectedState),
+        loadSelectedLocationDetails(lat, lon, detectedState)
+    ]);
 
 }
 
@@ -2247,11 +2286,10 @@ async function searchLocation() {
         // PREDICTION
         // ----------------------------------------------------
 
-        await predict(
-            lat,
-            lon,
-            result.state || null
-        );
+        await Promise.all([
+            predict(lat, lon, result.state || null),
+            loadSelectedLocationDetails(lat, lon, result.state || null)
+        ]);
 
         setStatus(
             "📍 " +
