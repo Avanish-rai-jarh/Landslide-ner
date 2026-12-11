@@ -198,9 +198,13 @@
     if (desktop && !desktop.querySelector(".lg-language-select")) {
       desktop.appendChild(makeSelect("lg-language-desktop"));
     }
-    const mobile = document.querySelector(".mobile-nav-heading");
-    if (mobile && !mobile.querySelector(".lg-language-select")) {
-      mobile.appendChild(makeSelect("lg-language-mobile"));
+    const mobilePanel = document.getElementById("navLinks");
+    if (mobilePanel && !mobilePanel.querySelector(".lg-mobile-language-wrap")) {
+      const mobileWrap = document.createElement("div");
+      mobileWrap.className = "lg-mobile-language-wrap";
+      mobileWrap.setAttribute("aria-label", "Website language");
+      mobileWrap.appendChild(makeSelect("lg-language-mobile"));
+      mobilePanel.appendChild(mobileWrap);
     }
 
     let saved = null;
