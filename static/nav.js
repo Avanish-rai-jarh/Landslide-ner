@@ -35,7 +35,7 @@
     else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
    }
   });
-  window.addEventListener("resize",function(){if(window.innerWidth>1320&&isOpen())setOpen(false);});
+  window.addEventListener("resize",function(){if(window.innerWidth>1500&&isOpen())setOpen(false);});
  }
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
