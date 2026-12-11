@@ -2756,18 +2756,18 @@ def predict():
 
 
 def reverse_location_name(lat, lon, fallback_state):
-    """Return a nearby mapped settlement and administrative area when available."""
+    """Return structured nearby settlement details from one reverse-geocoding lookup."""
     global NOMINATIM_LAST_REQUEST
     cache_key = (round(float(lat), 3), round(float(lon), 3))
-    cached_name = LOCATION_NAME_CACHE.get(cache_key)
-    if cached_name:
-        return cached_name
+    cached = LOCATION_NAME_CACHE.get(cache_key)
+    if cached:
+        return cached
 
     try:
         with LOCATION_GEOCODE_LOCK:
-            cached_name = LOCATION_NAME_CACHE.get(cache_key)
-            if cached_name:
-                return cached_name
+            cached = LOCATION_NAME_CACHE.get(cache_key)
+            if cached:
+                return cached
             wait_for_slot = 1.05 - (time.time() - NOMINATIM_LAST_REQUEST)
             if wait_for_slot > 0:
                 time.sleep(wait_for_slot)
@@ -2777,7 +2777,7 @@ def reverse_location_name(lat, lon, fallback_state):
                     "lat": float(lat),
                     "lon": float(lon),
                     "format": "jsonv2",
-                    "zoom": 14,
+                    "zoom": 18,
                     "addressdetails": 1
                 },
                 headers={
@@ -2787,36 +2787,62 @@ def reverse_location_name(lat, lon, fallback_state):
             )
             NOMINATIM_LAST_REQUEST = time.time()
             response.raise_for_status()
-            address = response.json().get("address", {})
-            locality = (
+            payload = response.json()
+            address = payload.get("address", {})
+            settlement = (
                 address.get("village")
                 or address.get("town")
                 or address.get("city")
                 or address.get("hamlet")
-                or address.get("suburb")
-                or address.get("neighbourhood")
+                or address.get("locality")
                 or address.get("municipality")
+                or ""
             )
-            district = address.get("state_district") or address.get("district") or address.get("county")
+            area = (
+                address.get("neighbourhood")
+                or address.get("suburb")
+                or address.get("quarter")
+                or address.get("residential")
+                or ""
+            )
+            district = (
+                address.get("state_district")
+                or address.get("district")
+                or address.get("county")
+                or ""
+            )
+            state = address.get("state") or fallback_state or ""
+            postcode = address.get("postcode") or ""
             parts = []
-            if locality:
-                parts.append(locality)
-            if district and district not in parts:
-                parts.append(district)
-            if fallback_state and fallback_state not in parts:
-                parts.append(fallback_state)
-            name = ", ".join(parts) if parts else (address.get("display_name", "").split(",")[:2])
-            if isinstance(name, list):
-                name = ", ".join(part.strip() for part in name if part.strip())
-            if not name:
-                name = f"Near {fallback_state}"
-            LOCATION_NAME_CACHE[cache_key] = name
+            for value in (settlement, area, district, state):
+                if value and value not in parts:
+                    parts.append(value)
+            name = ", ".join(parts) or ", ".join(
+                part.strip() for part in payload.get("display_name", "").split(",")[:3]
+                if part.strip()
+            ) or f"Near {fallback_state}"
+            result = {
+                "name": name,
+                "settlement": settlement,
+                "area": area,
+                "district": district,
+                "state": state,
+                "postcode": postcode
+            }
+            LOCATION_NAME_CACHE[cache_key] = result
             if len(LOCATION_NAME_CACHE) > 256:
                 LOCATION_NAME_CACHE.pop(next(iter(LOCATION_NAME_CACHE)))
-            return name
+            return result
     except Exception as exc:
         print("LOCATION REVERSE GEOCODING ERROR:", repr(exc))
-        return f"Near {fallback_state}"
+        return {
+            "name": f"Near {fallback_state}",
+            "settlement": "",
+            "area": "",
+            "district": "",
+            "state": fallback_state or "",
+            "postcode": ""
+        }
 
 
 # ============================================================
@@ -2935,13 +2961,14 @@ def live_risk_locations():
         # Resolve each sampled coordinate to a nearby mapped settlement.
         # Nominatim responses are cached so later refreshes do not repeat lookups.
         for location in scored_locations:
-            location["name"] = reverse_location_name(
+            place = reverse_location_name(
                 location["latitude"], location["longitude"], location["state"]
             )
-            location["district"] = (
-                location["name"].split(", ")[1]
-                if len(location["name"].split(", ")) > 2 else ""
-            )
+            location["name"] = place["name"]
+            location["settlement"] = place["settlement"]
+            location["area"] = place["area"]
+            location["district"] = place["district"]
+            location["postcode"] = place["postcode"]
 
         scored_locations.sort(key=lambda item: item["risk"], reverse=True)
         result = {
