@@ -1308,6 +1308,21 @@ main {
 }
 
 
+.location-details-grid {
+    grid-template-columns: 1fr;
+    margin-top: 10px;
+}
+
+.location-details-grid div {
+    padding: 11px 14px;
+}
+
+.location-details-grid strong {
+    display: block;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
 /* ============================================================
    RISK CARD
    ============================================================ */
