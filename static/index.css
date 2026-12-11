@@ -4267,3 +4267,20 @@ textarea {
 .leaflet-control-layers label{color:#eaf7fb!important;font-size:12px!important}
 .leaflet-control-layers-separator{border-top:1px solid rgba(160,205,220,.2)!important}
 .leaflet-control-layers-toggle{background-color:#0b2638!important;border-radius:9px!important}
+
+
+/* Distinct, restrained live susceptibility markers. */
+.live-risk-signal-low {
+  filter: drop-shadow(0 0 3px rgba(57, 217, 168, .72));
+}
+.live-risk-signal-moderate {
+  filter: drop-shadow(0 0 4px rgba(255, 196, 77, .82)) drop-shadow(0 0 8px rgba(255, 196, 77, .28));
+}
+.live-risk-signal-high {
+  filter: drop-shadow(0 0 5px rgba(255, 69, 79, .95)) drop-shadow(0 0 11px rgba(255, 69, 79, .42));
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-risk-signal-low,
+  .live-risk-signal-moderate,
+  .live-risk-signal-high { animation: none !important; }
+}
