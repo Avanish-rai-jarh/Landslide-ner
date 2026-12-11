@@ -1917,55 +1917,56 @@ async function refreshLiveRiskLocations() {
         result.locations.forEach(location => {
             const level = String(location.css_level || location.level || "").trim().toLowerCase();
             const styles = {
-                low: { color: "#39d9a8", radius: 6, weight: 1.5, glow: "live-risk-signal-low" },
-                moderate: { color: "#ffc44d", radius: 8, weight: 2, glow: "live-risk-signal-moderate" },
-                high: { color: "#ff454f", radius: 10, weight: 2.5, glow: "live-risk-signal-high" }
+                low: { color: "#39d9a8", size: 30, label: "LOW" },
+                moderate: { color: "#ffc44d", size: 34, label: "MODERATE" },
+                high: { color: "#ff454f", size: 38, label: "HIGH" }
             };
             const style = styles[level] || styles.low;
             const lat = Number(location.latitude);
             const lon = Number(location.longitude);
             if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
-            // Soft outer halo plus a crisp inner point makes levels distinct
-            // without obscuring the terrain or implying an active emergency.
-            L.circleMarker([lat, lon], {
-                radius: style.radius + 5,
-                color: style.color,
-                weight: 1,
-                opacity: 0.22,
-                fillColor: style.color,
-                fillOpacity: 0.12,
-                interactive: false,
-                renderer: liveRiskSvgRenderer
-            }).addTo(liveRiskLayer);
+            const icon = L.divIcon({
+                className: `live-risk-drop-wrap live-risk-drop-${level}`,
+                html: `<span class="live-risk-drop" style="--drop-color:${style.color};--drop-size:${style.size}px"><svg viewBox="0 0 32 42" aria-hidden="true"><path class="live-risk-drop-shape" d="M16 2 C13 8 3 18 3 26 A13 13 0 1 0 29 26 C29 18 19 8 16 2Z"/><path class="live-risk-drop-highlight" d="M12 13 C8 19 7 22 7 26"/></svg><span class="live-risk-drop-core"></span></span>`,
+                iconSize: [style.size, style.size + 9],
+                iconAnchor: [style.size / 2, style.size + 7],
+                popupAnchor: [0, -(style.size + 8)]
+            });
 
-            const point = L.circleMarker([lat, lon], {
-                radius: style.radius,
-                color: "#071827",
-                weight: style.weight,
-                opacity: 1,
-                fillColor: style.color,
-                fillOpacity: 0.96,
-                renderer: liveRiskSvgRenderer,
-                className: style.glow
+            const point = L.marker([lat, lon], {
+                icon,
+                keyboard: true,
+                title: `${location.name}, ${location.state} — ${location.level} ${Number(location.risk).toFixed(1)}%`,
+                alt: `${location.level} model assessment at ${location.name}`
             });
             const popup = document.createElement("div");
+            popup.className = "live-risk-popup";
             const heading = document.createElement("strong");
-            heading.textContent = `${location.name}, ${location.state}`;
+            heading.textContent = location.name || `Near ${location.state}`;
+            const stateLine = document.createElement("div");
+            stateLine.textContent = location.state;
             const details = document.createElement("div");
-            details.textContent = `${location.level} · ${Number(location.risk).toFixed(1)}% model score`;
+            details.textContent = `${location.level} · ${Number(location.risk).toFixed(1)}% model susceptibility score`;
+            details.style.fontWeight = "700";
+            details.style.marginTop = "5px";
             const rainfall = document.createElement("div");
             rainfall.textContent = `Rainfall: 24h ${Number(location.rainfall_24h).toFixed(1)} mm · 3d ${Number(location.rainfall_3day).toFixed(1)} mm · 7d ${Number(location.rainfall_7day).toFixed(1)} mm`;
+            rainfall.style.marginTop = "5px";
+            const coordinates = document.createElement("small");
+            coordinates.textContent = `Coordinates: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+            coordinates.style.display = "block";
+            coordinates.style.marginTop = "5px";
             const updated = document.createElement("small");
-            updated.textContent = `Updated: ${result.updated_at || "time unavailable"}${result.stale ? " · STALE DATA" : ""}`;
+            updated.textContent = `Model data updated: ${result.updated_at || "time unavailable"}${result.stale ? " · LAST KNOWN DATA" : ""}`;
             updated.style.display = "block";
-            updated.style.marginTop = "6px";
-            popup.append(heading, details, rainfall, updated);
-            point.bindPopup(popup);
+            updated.style.marginTop = "5px";
+            popup.append(heading, stateLine, details, rainfall, coordinates, updated);
+            point.bindPopup(popup, { maxWidth: 280 });
             point.addTo(liveRiskLayer);
         });
 
-        console.log("Distributed live model sites refreshed:", result.site_count || result.locations.length, result.updated_at || "", result.stale ? "(stale)" : "");
+        console.log("Live model sites refreshed:", result.site_count || result.locations.length, result.updated_at || "", result.stale ? "(stale)" : "");
     } catch (error) {
         console.warn("Live risk locations could not be refreshed:", error);
     } finally {
