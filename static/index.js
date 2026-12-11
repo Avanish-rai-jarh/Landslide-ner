@@ -1946,6 +1946,21 @@ async function refreshLiveRiskLocations() {
             heading.textContent = location.name || `Near ${location.state}`;
             const stateLine = document.createElement("div");
             stateLine.textContent = location.state;
+            const localityLine = document.createElement("div");
+            const localityParts = [
+                location.settlement,
+                location.area,
+                location.district
+            ].filter((value, index, values) => value && values.indexOf(value) === index);
+            localityLine.textContent = localityParts.length
+                ? `Locality: ${localityParts.join(", ")}`
+                : "Locality: Not available in map data";
+            localityLine.style.marginTop = "5px";
+            const postcodeLine = document.createElement("div");
+            postcodeLine.textContent = location.postcode
+                ? `PIN code: ${location.postcode}`
+                : "PIN code: Not available in map data";
+            postcodeLine.style.marginTop = "3px";
             const details = document.createElement("div");
             details.textContent = `${location.level} · ${Number(location.risk).toFixed(1)}% model susceptibility score`;
             details.style.fontWeight = "700";
@@ -1961,7 +1976,7 @@ async function refreshLiveRiskLocations() {
             updated.textContent = `Model data updated: ${result.updated_at || "time unavailable"}${result.stale ? " · LAST KNOWN DATA" : ""}`;
             updated.style.display = "block";
             updated.style.marginTop = "5px";
-            popup.append(heading, stateLine, details, rainfall, coordinates, updated);
+            popup.append(heading, stateLine, localityLine, postcodeLine, details, rainfall, coordinates, updated);
             point.bindPopup(popup, { maxWidth: 280 });
             point.addTo(liveRiskLayer);
         });
