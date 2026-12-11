@@ -1926,19 +1926,25 @@ async function refreshLiveRiskLocations() {
             const lon = Number(location.longitude);
             if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
-            const icon = L.divIcon({
-                className: `live-risk-drop-wrap live-risk-drop-${level}`,
-                html: `<span class="live-risk-drop" style="--drop-color:${style.color};--drop-size:${style.size}px"><svg viewBox="0 0 32 42" aria-hidden="true"><path class="live-risk-drop-shape" d="M16 2 C13 8 3 18 3 26 A13 13 0 1 0 29 26 C29 18 19 8 16 2Z"/><path class="live-risk-drop-highlight" d="M12 13 C8 19 7 22 7 26"/></svg><span class="live-risk-drop-core"></span></span>`,
-                iconSize: [style.size, style.size + 9],
-                iconAnchor: [style.size / 2, style.size + 7],
-                popupAnchor: [0, -(style.size + 8)]
-            });
+            // Restore compact circular markers with clear risk-level colours.
+            L.circleMarker([lat, lon], {
+                radius: level === "high" ? 13 : level === "moderate" ? 11 : 9,
+                color: "#f3fbff",
+                weight: 2,
+                opacity: 1,
+                fillColor: style.color,
+                fillOpacity: 0.98,
+                renderer: liveRiskSvgRenderer
+            }).addTo(liveRiskLayer);
 
-            const point = L.marker([lat, lon], {
-                icon,
-                keyboard: true,
-                title: `${location.name}, ${location.state} — ${location.level} ${Number(location.risk).toFixed(1)}%`,
-                alt: `${location.level} model assessment at ${location.name}`
+            const point = L.circleMarker([lat, lon], {
+                radius: level === "high" ? 9 : level === "moderate" ? 7 : 6,
+                color: "#071827",
+                weight: 1.5,
+                opacity: 1,
+                fillColor: style.color,
+                fillOpacity: 1,
+                renderer: liveRiskSvgRenderer
             });
             const popup = document.createElement("div");
             popup.className = "live-risk-popup";
