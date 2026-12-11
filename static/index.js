@@ -1929,7 +1929,7 @@ async function refreshLiveRiskLocations() {
             // Classic location-pin silhouette with a glossy 3D face and risk-coloured halo.
             const icon = L.divIcon({
                 className: `live-risk-pin-wrap live-risk-pin-${level}`,
-                html: `<span class="live-risk-pin" style="--pin-color:${style.color}"><svg viewBox="0 0 40 52" role="img" aria-hidden="true"><path class="live-risk-pin-shadow" d="M20 2 C9.5 2 2 10 2 20.2 C2 33 20 50 20 50 S38 33 38 20.2 C38 10 30.5 2 20 2Z"/><path class="live-risk-pin-face" d="M20 2 C9.5 2 2 10 2 20.2 C2 33 20 50 20 50 S38 33 38 20.2 C38 10 30.5 2 20 2Z"/><ellipse cx="20" cy="19.5" rx="9.5" ry="9.5" class="live-risk-pin-center"/><path d="M13.5 13.5 Q17 9.5 22 10" class="live-risk-pin-shine"/></svg></span>`,
+                html: `<span class="live-risk-pin" style="--pin-color:${style.color}"><svg viewBox="0 0 40 52" role="img" aria-hidden="true"><path class="live-risk-pin-shadow" fill="#061522" stroke="#ffffff" stroke-width="2.8" d="M20 2 C9.5 2 2 10 2 20.2 C2 33 20 50 20 50 S38 33 38 20.2 C38 10 30.5 2 20 2Z"/><path class="live-risk-pin-face" fill="${style.color}" stroke="${style.color}" stroke-width="1.2" d="M20 2 C9.5 2 2 10 2 20.2 C2 33 20 50 20 50 S38 33 38 20.2 C38 10 30.5 2 20 2Z"/><ellipse cx="20" cy="19.5" rx="9.5" ry="9.5" class="live-risk-pin-center" fill="#071827" stroke="#ffffff" stroke-width="2.2"/><path d="M13.5 13.5 Q17 9.5 22 10" class="live-risk-pin-shine"/></svg></span>`,
                 iconSize: [40, 52],
                 iconAnchor: [20, 49],
                 popupAnchor: [0, -46]
