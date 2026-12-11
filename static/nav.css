@@ -233,3 +233,6 @@ body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none
 .lg-language-select:focus{outline:2px solid #52e7f4!important;outline-offset:2px!important}
 .lg-language-mobile{display:none!important}
 @media(max-width:768px){.lg-language-desktop{display:none!important}.lg-language-mobile{display:block!important;max-width:100%!important;width:100%!important;margin:10px 0 4px!important;height:44px!important}.mobile-nav-heading{align-items:center!important}}
+
+.feedback-nav .lg-language-select{margin-left:12px!important}
+@media(max-width:640px){.feedback-nav .lg-language-select{min-width:105px!important;max-width:125px!important;margin-left:auto!important}}
