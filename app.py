@@ -2965,12 +2965,49 @@ def susceptibility_samples():
 # PAGE-WIDE LANGUAGE TRANSLATION
 # ============================================================
 
+def _translate_free_text(source, language):
+    """Translate one string through Google's public web translation endpoint."""
+    params = {
+        "client": "gtx",
+        "sl": "en",
+        "tl": language,
+        "dt": "t",
+        "q": source
+    }
+
+    for attempt in range(3):
+        try:
+            response = HTTP.get(
+                "https://translate.googleapis.com/translate_a/single",
+                params=params,
+                timeout=15
+            )
+            if response.status_code == 429 or response.status_code >= 500:
+                if attempt < 2:
+                    time.sleep(1.0 * (attempt + 1))
+                    continue
+            response.raise_for_status()
+            data = response.json()
+            translated_parts = data[0] if isinstance(data, list) and data else []
+            result = "".join(
+                str(part[0])
+                for part in translated_parts
+                if isinstance(part, list) and part and part[0]
+            ).strip()
+            if not result:
+                raise RuntimeError("The translation service returned an empty result.")
+            return result
+        except requests.RequestException:
+            if attempt >= 2:
+                raise
+            time.sleep(0.75 * (attempt + 1))
+
+    raise RuntimeError("The free translation service is temporarily unavailable.")
+
+
 @app.route("/translate-page", methods=["POST"])
 def translate_page():
-    """Translate the complete page in one official Google Cloud batch request."""
-    import html
-    import os
-
+    """Translate page text in bounded parallel batches without a paid API key."""
     payload = request.get_json(silent=True) or {}
     language = str(payload.get("language", "")).strip()
     texts = payload.get("texts")
@@ -2984,7 +3021,6 @@ def translate_page():
     if sum(len(item) for item in texts) > 30000:
         return jsonify({"error": "Translation batch is too large."}), 413
 
-    # Reuse cached values and send only uncached strings to Google.
     translated = [None] * len(texts)
     pending = []
     for index, item in enumerate(texts):
@@ -2998,54 +3034,31 @@ def translate_page():
         else:
             pending.append((index, source))
 
+    failures = []
     if pending:
-        api_key = os.environ.get("GOOGLE_TRANSLATE_API_KEY", "").strip()
-        if not api_key:
-            return jsonify({
-                "error": "Page translation is not configured. Add GOOGLE_TRANSLATE_API_KEY to the hosting environment."
-            }), 503
-
-        try:
-            response = requests.post(
-                "https://translation.googleapis.com/language/translate/v2",
-                params={"key": api_key},
-                json={
-                    "q": [source for _, source in pending],
-                    "source": "en",
-                    "target": language,
-                    "format": "text"
-                },
-                timeout=20
-            )
-            response.raise_for_status()
-            items = response.json().get("data", {}).get("translations", [])
-            if len(items) != len(pending):
-                raise RuntimeError("Google returned an incomplete translation batch.")
-
-            for (index, source), item in zip(pending, items):
-                value = html.unescape(str(item.get("translatedText", "")).strip())
-                if not value:
-                    value = texts[index]
-                translated[index] = value
-                if value != texts[index] and len(TRANSLATION_CACHE) < 12000:
-                    TRANSLATION_CACHE[(language, source)] = value
-
-        except requests.HTTPError as exc:
-            status_code = exc.response.status_code if exc.response is not None else 502
-            print("OFFICIAL PAGE TRANSLATION ERROR:", language, status_code, str(exc))
-            if status_code in (400, 403):
-                return jsonify({
-                    "error": "Google Translation rejected the language or API key. Check the enabled API, key restrictions, billing, and supported language code."
-                }), 502
-            return jsonify({"error": "Google Translation is temporarily unavailable. Please try again."}), 502
-        except Exception as exc:
-            print("OFFICIAL PAGE TRANSLATION ERROR:", language, repr(exc))
-            return jsonify({"error": "Page translation is temporarily unavailable. Please try again."}), 502
+        # Keep concurrency deliberately low to reduce public-endpoint 429s.
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            futures = {
+                executor.submit(_translate_free_text, source, language): (index, source)
+                for index, source in pending
+            }
+            for future, (index, source) in futures.items():
+                try:
+                    value = future.result()
+                    translated[index] = value
+                    if len(TRANSLATION_CACHE) < 12000:
+                        TRANSLATION_CACHE[(language, source)] = value
+                except Exception as exc:
+                    print("FREE PAGE TRANSLATION ITEM FAILED:", language, repr(exc))
+                    translated[index] = texts[index]
+                    failures.append(index)
 
     return jsonify({
-        "translations": [value if value is not None else texts[index] for index, value in enumerate(translated)],
-        "failed": sum(1 for original, result in zip(texts, translated)
-                      if original.strip() and (result is None or result.strip() == original.strip()))
+        "translations": [
+            value if value is not None else texts[index]
+            for index, value in enumerate(translated)
+        ],
+        "failed": len(failures)
     })
 
 
