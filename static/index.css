@@ -4340,3 +4340,28 @@ textarea {
   background: transparent !important;
   border: 0 !important;
 }
+
+
+/* Keep the page fixed behind the prediction overlay on touch and desktop.
+   Restore the exact previous scroll position when prediction completes. */
+html.prediction-loading,
+body.prediction-loading {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+    touch-action: none !important;
+}
+body.prediction-loading {
+    position: fixed !important;
+    left: 0;
+    right: 0;
+    width: 100%;
+}
+.prediction-loader {
+    position: fixed !important;
+    inset: 0 !important;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    touch-action: none;
+}
