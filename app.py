@@ -6,6 +6,7 @@ import requests
 import json
 import unicodedata
 import time
+from threading import Lock
 from pathlib import Path
 from shapely.geometry import shape, mapping, Point
 from shapely.prepared import prep
@@ -227,6 +228,9 @@ WEATHER_CACHE_TTL = 300
 # Dashboard overview refreshes independently of single-location predictions.
 LIVE_RISK_LOCATIONS_CACHE_TTL = 5 * 60
 LIVE_RISK_LOCATIONS_CACHE = {"time": 0, "data": None}
+LOCATION_NAME_CACHE = {}
+LOCATION_GEOCODE_LOCK = Lock()
+NOMINATIM_LAST_REQUEST = 0.0
 SUSCEPTIBILITY_SAMPLES_CACHE = {"time": 0, "data": None}
 SUSCEPTIBILITY_SAMPLES_CACHE_TTL = 6 * 60 * 60
 
@@ -2751,6 +2755,70 @@ def predict():
         }), 500
 
 
+def reverse_location_name(lat, lon, fallback_state):
+    """Return a nearby mapped settlement and administrative area when available."""
+    global NOMINATIM_LAST_REQUEST
+    cache_key = (round(float(lat), 3), round(float(lon), 3))
+    cached_name = LOCATION_NAME_CACHE.get(cache_key)
+    if cached_name:
+        return cached_name
+
+    try:
+        with LOCATION_GEOCODE_LOCK:
+            cached_name = LOCATION_NAME_CACHE.get(cache_key)
+            if cached_name:
+                return cached_name
+            wait_for_slot = 1.05 - (time.time() - NOMINATIM_LAST_REQUEST)
+            if wait_for_slot > 0:
+                time.sleep(wait_for_slot)
+            response = HTTP.get(
+                "https://nominatim.openstreetmap.org/reverse",
+                params={
+                    "lat": float(lat),
+                    "lon": float(lon),
+                    "format": "jsonv2",
+                    "zoom": 14,
+                    "addressdetails": 1
+                },
+                headers={
+                    "User-Agent": "LandslideGuard-NER/1.0 (regional landslide susceptibility research dashboard)"
+                },
+                timeout=(4, 8)
+            )
+            NOMINATIM_LAST_REQUEST = time.time()
+            response.raise_for_status()
+            address = response.json().get("address", {})
+            locality = (
+                address.get("village")
+                or address.get("town")
+                or address.get("city")
+                or address.get("hamlet")
+                or address.get("suburb")
+                or address.get("neighbourhood")
+                or address.get("municipality")
+            )
+            district = address.get("state_district") or address.get("district") or address.get("county")
+            parts = []
+            if locality:
+                parts.append(locality)
+            if district and district not in parts:
+                parts.append(district)
+            if fallback_state and fallback_state not in parts:
+                parts.append(fallback_state)
+            name = ", ".join(parts) if parts else (address.get("display_name", "").split(",")[:2])
+            if isinstance(name, list):
+                name = ", ".join(part.strip() for part in name if part.strip())
+            if not name:
+                name = f"Near {fallback_state}"
+            LOCATION_NAME_CACHE[cache_key] = name
+            if len(LOCATION_NAME_CACHE) > 256:
+                LOCATION_NAME_CACHE.pop(next(iter(LOCATION_NAME_CACHE)))
+            return name
+    except Exception as exc:
+        print("LOCATION REVERSE GEOCODING ERROR:", repr(exc))
+        return f"Near {fallback_state}"
+
+
 # ============================================================
 # DYNAMIC DASHBOARD RISK LOCATIONS
 # ============================================================
@@ -2863,6 +2931,17 @@ def live_risk_locations():
                 "rainfall_7day": weather["rainfall_7day"],
                 "current_precipitation": weather["current_precipitation"]
             })
+
+        # Resolve each sampled coordinate to a nearby mapped settlement.
+        # Nominatim responses are cached so later refreshes do not repeat lookups.
+        for location in scored_locations:
+            location["name"] = reverse_location_name(
+                location["latitude"], location["longitude"], location["state"]
+            )
+            location["district"] = (
+                location["name"].split(", ")[1]
+                if len(location["name"].split(", ")) > 2 else ""
+            )
 
         scored_locations.sort(key=lambda item: item["risk"], reverse=True)
         result = {
