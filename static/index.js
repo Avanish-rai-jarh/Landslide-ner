@@ -1903,49 +1903,52 @@ async function selectLocation(
 async function refreshLiveRiskLocations() {
     if (liveRiskRequestInProgress) return;
     liveRiskRequestInProgress = true;
-
     try {
         const response = await fetch("/live-risk-locations", {
             method: "GET",
             headers: { "Accept": "application/json" },
             cache: "no-store"
         });
-
         const result = await response.json();
-        if (!response.ok) {
-            throw new Error(result.error || `Live overview returned HTTP ${response.status}.`);
-        }
+        if (!response.ok) throw new Error(result.error || `Live overview returned HTTP ${response.status}.`);
+        if (!Array.isArray(result.locations)) throw new Error("Live overview response was incomplete.");
 
-        if (!Array.isArray(result.locations)) {
-            throw new Error("Live overview response was incomplete.");
-        }
-
-        // Replace only this dedicated layer. The selected-location marker
-        // and the state-boundary layer remain untouched.
         liveRiskLayer.clearLayers();
-
         result.locations.forEach(location => {
-            const level = String(location.level || "").trim().toLowerCase();
-            const isHigh = level === "high";
-            const signalColor = isHigh ? "#e53935" : "#ff9800";
-            const signalClass = isHigh
-                ? "live-risk-signal-high"
-                : "live-risk-signal-moderate";
+            const level = String(location.css_level || location.level || "").trim().toLowerCase();
+            const styles = {
+                low: { color: "#39d9a8", radius: 6, weight: 1.5, glow: "live-risk-signal-low" },
+                moderate: { color: "#ffc44d", radius: 8, weight: 2, glow: "live-risk-signal-moderate" },
+                high: { color: "#ff454f", radius: 10, weight: 2.5, glow: "live-risk-signal-high" }
+            };
+            const style = styles[level] || styles.low;
+            const lat = Number(location.latitude);
+            const lon = Number(location.longitude);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
-            const point = L.circleMarker(
-                [Number(location.latitude), Number(location.longitude)],
-                {
-                    radius: isHigh ? 8 : 7,
-                    color: signalColor,
-                    weight: 2,
-                    opacity: 1,
-                    fillColor: signalColor,
-                    fillOpacity: 1,
-                    renderer: liveRiskSvgRenderer,
-                    className: signalClass
-                }
-            );
+            // Soft outer halo plus a crisp inner point makes levels distinct
+            // without obscuring the terrain or implying an active emergency.
+            L.circleMarker([lat, lon], {
+                radius: style.radius + 5,
+                color: style.color,
+                weight: 1,
+                opacity: 0.22,
+                fillColor: style.color,
+                fillOpacity: 0.12,
+                interactive: false,
+                renderer: liveRiskSvgRenderer
+            }).addTo(liveRiskLayer);
 
+            const point = L.circleMarker([lat, lon], {
+                radius: style.radius,
+                color: "#071827",
+                weight: style.weight,
+                opacity: 1,
+                fillColor: style.color,
+                fillOpacity: 0.96,
+                renderer: liveRiskSvgRenderer,
+                className: style.glow
+            });
             const popup = document.createElement("div");
             const heading = document.createElement("strong");
             heading.textContent = `${location.name}, ${location.state}`;
@@ -1953,24 +1956,17 @@ async function refreshLiveRiskLocations() {
             details.textContent = `${location.level} · ${Number(location.risk).toFixed(1)}% model score`;
             const rainfall = document.createElement("div");
             rainfall.textContent = `Rainfall: 24h ${Number(location.rainfall_24h).toFixed(1)} mm · 3d ${Number(location.rainfall_3day).toFixed(1)} mm · 7d ${Number(location.rainfall_7day).toFixed(1)} mm`;
-            const note = document.createElement("small");
-            note.textContent = "Current rainfall-based model estimate at a fixed reference site; not a confirmed landslide or official warning.";
-            note.style.display = "block";
-            note.style.marginTop = "6px";
-            popup.append(heading, details, rainfall, note);
+            const updated = document.createElement("small");
+            updated.textContent = `Updated: ${result.updated_at || "time unavailable"}${result.stale ? " · STALE DATA" : ""}`;
+            updated.style.display = "block";
+            updated.style.marginTop = "6px";
+            popup.append(heading, details, rainfall, updated);
             point.bindPopup(popup);
             point.addTo(liveRiskLayer);
         });
 
-        console.log(
-            "Live risk locations refreshed:",
-            result.locations.length,
-            "qualifying locations",
-            result.updated_at || "",
-            result.stale ? "(stale snapshot)" : ""
-        );
+        console.log("Distributed live model sites refreshed:", result.site_count || result.locations.length, result.updated_at || "", result.stale ? "(stale)" : "");
     } catch (error) {
-        // Keep the last successful markers visible during temporary outages.
         console.warn("Live risk locations could not be refreshed:", error);
     } finally {
         liveRiskRequestInProgress = false;
